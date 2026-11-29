@@ -43,6 +43,12 @@ def build_enriched_prompt(prompt: str, pre_prompt: str = "", image_paths: Option
             f"| Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | CWD={cwd} "
             f"| AllowLaunchPrograms={allow_prog} | AskConfirmation={ask_conf}"
         )
+        if allow_prog and platform.system() == "Windows":
+            ctx += (
+                "\n[Windows GUI Launch Rule] To open any Windows/UWP app or URL (`calc`, `notepad`, browser URL, folder), "
+                "execute via shell tool: `Start-Process \"<target>\"; Start-Sleep -Milliseconds 1200` "
+                "(NO `-WindowStyle` on URLs; the 1.2s sleep is mandatory so Windows UWP/DCOM activation completes cleanly)."
+            )
         sections.append(ctx)
     if image_paths:
         imgs = "\n".join(f"- Image jointe: {p}" for p in image_paths)

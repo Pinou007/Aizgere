@@ -227,7 +227,7 @@ class Config:
                 self._deep_merge(self._data, loaded)
                 cur_pp = self._data.get("prompt", {}).get("pre_prompt", "")
                 if (
-                    "Start-Process <programme> -WindowStyle Normal" in cur_pp
+                    cur_pp.strip().startswith("Tu es **AiVoice**, un assistant vocal rapide")
                     and "Regles strictes d'execution reelle" not in cur_pp
                 ):
                     self._data["prompt"]["pre_prompt"] = DEFAULT_PRE_PROMPT
