@@ -1,0 +1,1208 @@
+"""
+AiVoice — Embedded Settings View (Ollama-inspired Flat Layout + Instant Auto-Save)
+
+- Left sidebar navigation + compact header (back arrow + title, Esc returns)
+- Général: Full Acrylic toggle, Acrylic Top-Bar toggle, debounced Opacity (50%) & Blur sliders,
+  Portable AiVoiceData workspace dir, Admin permissions toggle, Auto-updates, Themes, 23 Languages, OpenDyslexic
+- Raccourcis: Keycap capsules including MiniVoice headless pill (Ctrl+Alt+Space)
+- Connexion IA: InlineAIProviderCard (grayscale icons, isolated CLI login, pre-prompt & system context toggle)
+- Audio: Flat layout, Google Speech / Whisper / Windows SAPI, anti-noise filter, waveform + right round orange mic test button
+- Synthèse vocale: 5 engines (including Piper Neural AI local), Speed, Pitch & Volume sliders
+- Log: Full verbose event + action logs viewer
+- Crédits: Narrative credits (Pinou007 + AI)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import subprocess
+import sys
+import threading
+import webbrowser
+from pathlib import Path
+from typing import Optional
+
+from PyQt6.QtCore import QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QKeySequence, QPixmap, QShortcut, QSyntaxHighlighter, QTextCharFormat
+from PyQt6.QtWidgets import (
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QFormLayout,
+    QFrame,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSlider,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.core.audio_devices import (
+    get_default_device_names,
+    list_input_devices,
+    list_output_devices,
+    resolve_input_device,
+    resolve_output_device,
+)
+from app.core.cli_runner import list_backends
+from app.core.config import APP_VERSION, DATA_DIR, DEFAULT_WORKSPACE_BASE, config
+from app.core.i18n import i18n, t
+from app.core.logger import conversation_logger
+from app.core.stt import MicTester
+from app.core.tts import _parse_volume_pct, list_voices_for_engine, tts_player
+from app.core.updater import check_for_updates, download_and_launch_installer
+from app.ui.theme import THEME_KEYS, apply_theme, get_palette, svg_icon
+from app.ui.widgets import (
+    AnimatedStack,
+    InlineAIProviderCard,
+    KeycapShortcutWidget,
+    WaveformWidget,
+    dispatch_to_main,
+)
+
+_BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent.parent.parent))
+ASSETS_DIR = _BASE_DIR / "assets"
+
+SOCIAL_LINKS = [
+    ("youtube", "YouTube", "https://www.youtube.com/@Pinou007off"),
+    ("instagram", "Instagram", "https://www.instagram.com/pinou007/"),
+    ("twitter", "X (Twitter)", "https://x.com/Pinou007hd"),
+    ("github", "GitHub", "https://github.com/Pinou007"),
+    ("discord", "Discord", "https://discord.gg/"),
+]
+PAYPAL_URL = "https://www.paypal.com/donate"
+
+
+class _LogColorHighlighter(QSyntaxHighlighter):
+    """Colorize timestamps, levels, YAML/Markdown headers, and categories in the Log viewer."""
+
+    def highlightBlock(self, text: str) -> None:
+        import re as _re
+        p = get_palette()
+
+        def _fmt(color_hex: str, bold: bool = False) -> QTextCharFormat:
+            f = QTextCharFormat()
+            f.setForeground(QColor(color_hex))
+            if bold:
+                f.setFontWeight(700)
+            return f
+
+        for m in _re.finditer(r"\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]", text):
+            self.setFormat(m.start(), m.end() - m.start(), _fmt("#38BDF8"))
+        for m in _re.finditer(r"\[(ERROR|CRITICAL)\]|Erreur|FAIL", text, _re.IGNORECASE):
+            self.setFormat(m.start(), m.end() - m.start(), _fmt(p["danger"], bold=True))
+        for m in _re.finditer(r"\[WARN\]", text):
+            self.setFormat(m.start(), m.end() - m.start(), _fmt(p["warning"], bold=True))
+        for m in _re.finditer(r"\[INFO\]|Succès|OK", text):
+            self.setFormat(m.start(), m.end() - m.start(), _fmt(p["success"], bold=True))
+        for m in _re.finditer(r"\[[A-Z_]{2,14}\]", text):
+            if text[m.start():m.end()] not in ("[INFO]", "[WARN]", "[ERROR]", "[CRITICAL]"):
+                self.setFormat(m.start(), m.end() - m.start(), _fmt(p["accent"], bold=True))
+        for m in _re.finditer(r"^(?:#{1,3}\s+.*|[a-zA-Z0-9_.\-]+:)", text):
+            self.setFormat(m.start(), m.end() - m.start(), _fmt(p["accent"], bold=True))
+
+
+class SettingsView(QWidget):
+    """Embedded settings view with left navigation sidebar and instant auto-save."""
+
+    close_requested = pyqtSignal()
+    settings_changed = pyqtSignal()
+    onboarding_requested = pyqtSignal()
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._loading = False
+        self._devices_loaded = False
+        self._mic_tester: Optional[MicTester] = None
+        self._is_testing_mic = False
+        self._mic_level_pending = 0.0
+        self._mic_transcript_pending = ""
+
+        self._mic_ui_timer = QTimer(self)
+        self._mic_ui_timer.setInterval(40)
+        self._mic_ui_timer.timeout.connect(self._flush_mic_level)
+
+        # Debounce acrylic slider updates so dragging opacity/blur stays silky smooth
+        self._acrylic_timer = QTimer(self)
+        self._acrylic_timer.setSingleShot(True)
+        self._acrylic_timer.setInterval(85)
+        self._acrylic_timer.timeout.connect(self._apply_acrylic_debounced)
+
+        self._nav_buttons: list[tuple[QPushButton, str, str]] = []
+        self._social_buttons: list[tuple[QPushButton, str]] = []
+        self._ai_cards: list[InlineAIProviderCard] = []
+
+        self._build_ui()
+        self.load_values()
+        self._populate_audio_devices_async()
+
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self).activated.connect(self._on_close)
+
+    def _icon_label_row(self, icon_name: str, text: str, bold: bool = False) -> QWidget:
+        p = get_palette()
+        row = QWidget()
+        row.setAutoFillBackground(False)
+        hl = QHBoxLayout(row)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setSpacing(8)
+        ic = QLabel()
+        ic.setPixmap(svg_icon(icon_name, p["accent"], 16).pixmap(16, 16))
+        hl.addWidget(ic)
+        if text:
+            lbl = QLabel(text)
+            if bold:
+                lbl.setStyleSheet("font-weight: 700;")
+            hl.addWidget(lbl)
+        return row
+
+    def _build_ui(self) -> None:
+        self.setObjectName("settings_root")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        p = get_palette()
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        # --- Left Sidebar ---
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(238)
+        sb = QVBoxLayout(sidebar)
+        sb.setContentsMargins(14, 14, 14, 14)
+        sb.setSpacing(6)
+
+        hdr_row = QHBoxLayout()
+        hdr_row.setSpacing(6)
+        self._btn_back = QPushButton()
+        self._btn_back.setObjectName("ghost_icon")
+        self._btn_back.setIcon(svg_icon("arrow-back", p["text"], 17))
+        self._btn_back.setToolTip(f"{t('settings.close')} (Esc)")
+        self._btn_back.clicked.connect(self._on_close)
+        hdr_row.addWidget(self._btn_back)
+
+        self._nav_title = QLabel(t("settings.title"))
+        self._nav_title.setObjectName("section_title")
+        hdr_row.addWidget(self._nav_title, 1)
+        sb.addLayout(hdr_row)
+        sb.addSpacing(6)
+
+        self._nav_group = QButtonGroup(self)
+        self._nav_group.setExclusive(True)
+
+        self._pages = AnimatedStack()
+
+        nav_specs = [
+            ("sliders", "settings.tab.general", self._build_general_page()),
+            ("keyboard", "settings.tab.shortcuts", self._build_shortcuts_page()),
+            ("cpu", "settings.tab.ai", self._build_ai_page()),
+            ("mic", "settings.tab.audio", self._build_audio_page()),
+            ("volume", "settings.tab.tts", self._build_tts_page()),
+            ("file-text", "settings.tab.log", self._build_log_page()),
+            ("book", "settings.tab.sources", self._build_credits_page()),
+        ]
+
+        for idx, (icon_name, key, page) in enumerate(nav_specs):
+            btn = QPushButton(t(key))
+            btn.setObjectName("nav_btn")
+            btn.setCheckable(True)
+            btn.setIcon(svg_icon(icon_name, p["text"], 16))
+            btn.clicked.connect(lambda _, i=idx: self.select_page(i))
+            self._nav_group.addButton(btn, idx)
+            self._nav_buttons.append((btn, icon_name, key))
+            sb.addWidget(btn)
+            self._pages.addWidget(self._wrap_scroll(page))
+
+        self._nav_buttons[0][0].setChecked(True)
+        self._nav_buttons[0][0].setIcon(svg_icon(self._nav_buttons[0][1], p["accent"], 16))
+        sb.addStretch()
+
+        # Sidebar Footer
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setStyleSheet(f"color: {p['border']};")
+        sb.addWidget(sep)
+
+        self._footer_info = QLabel(f"<b>{t('app.name')}</b>  •  {t('app.version_label', version=APP_VERSION)}")
+        self._footer_info.setObjectName("muted")
+        self._footer_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        sb.addWidget(self._footer_info)
+
+        social_row = QHBoxLayout()
+        social_row.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        social_row.setSpacing(6)
+        for icon_key, tip, url in SOCIAL_LINKS:
+            sbtn = QPushButton()
+            sbtn.setObjectName("circle_social")
+            sbtn.setIcon(svg_icon(icon_key, p["text"], 15))
+            sbtn.setToolTip(tip)
+            sbtn.clicked.connect(
+                lambda _, u=url, k=icon_key: (conversation_logger.log_event("UI", f"Social click {k}"), webbrowser.open(u))
+            )
+            self._social_buttons.append((sbtn, icon_key))
+            social_row.addWidget(sbtn)
+        sb.addLayout(social_row)
+
+        self._btn_support = QPushButton(t("footer.support"))
+        self._btn_support.setObjectName("support_btn")
+        self._btn_support.setIcon(svg_icon("heart", p["accent"], 15))
+        self._btn_support.clicked.connect(
+            lambda: (conversation_logger.log_event("UI", "Support click"), webbrowser.open(PAYPAL_URL))
+        )
+        sb.addWidget(self._btn_support)
+
+        root.addWidget(sidebar)
+        root.addWidget(self._pages, 1)
+
+    def select_page(self, index: int) -> None:
+        p = get_palette()
+        if 0 <= index < len(self._nav_buttons):
+            self._nav_buttons[index][0].setChecked(True)
+            for idx, (btn, icon_name, _key) in enumerate(self._nav_buttons):
+                btn.setIcon(svg_icon(icon_name, p["accent"] if idx == index else p["text"], 16))
+            conversation_logger.log_event("NAV", f"Settings tab -> {self._nav_buttons[index][2]}")
+        self._pages.setCurrentIndexAnimated(index)
+        if index == 5:  # Log tab
+            self._populate_log_files()
+            self._refresh_logs_view()
+
+    def _wrap_scroll(self, page: QWidget) -> QScrollArea:
+        page.setObjectName("scroll_page")
+        page.setAutoFillBackground(False)
+        sc = QScrollArea()
+        sc.setFrameShape(QFrame.Shape.NoFrame)
+        sc.setWidgetResizable(True)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sc.viewport().setAutoFillBackground(False)
+        sc.setWidget(page)
+        return sc
+
+    def _on_close(self) -> None:
+        self.stop_mic_test()
+        conversation_logger.log_event("NAV", "Closed Settings view")
+        self.close_requested.emit()
+
+    # ------------------------------------------------------------------
+    # Page 1: Général
+    # ------------------------------------------------------------------
+
+    def _build_general_page(self) -> QWidget:
+        p = get_palette()
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setSpacing(18)
+
+        info_card = QGroupBox(t("general.app_info"))
+        ic_row = QHBoxLayout(info_card)
+        ic_row.setSpacing(16)
+        logo_lbl = QLabel()
+        logo_path = ASSETS_DIR / "icon.png"
+        if logo_path.exists():
+            logo_lbl.setPixmap(
+                QPixmap(str(logo_path)).scaled(56, 56, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            )
+        ic_row.addWidget(logo_lbl)
+        txt = QVBoxLayout()
+        txt.addWidget(QLabel(f"<span style='font-size:16px;font-weight:700;'>{t('app.name')}</span>  —  {t('app.version_label', version=APP_VERSION)}"))
+        desc = QLabel(t("general.app_desc"))
+        desc.setObjectName("muted")
+        desc.setWordWrap(True)
+        txt.addWidget(desc)
+        ic_row.addLayout(txt, 1)
+        layout.addWidget(info_card)
+
+        app_box = QGroupBox(t("general.appearance"))
+        form = QFormLayout(app_box)
+        form.setSpacing(12)
+
+        self._cmb_lang = QComboBox()
+        for lang in i18n.available_languages():
+            self._cmb_lang.addItem(f"{lang['native_name']} ({lang['code']})", lang["code"])
+        self._cmb_lang.currentIndexChanged.connect(self._on_lang_changed)
+        form.addRow(self._icon_label_row("globe", t("general.language"), bold=True), self._cmb_lang)
+
+        self._cmb_theme = QComboBox()
+        for tk in THEME_KEYS:
+            self._cmb_theme.addItem(t(f"general.theme.{tk}"), tk)
+        self._cmb_theme.currentIndexChanged.connect(self._on_theme_changed)
+        form.addRow(self._icon_label_row("palette", t("general.theme"), bold=True), self._cmb_theme)
+
+        self._chk_acrylic = QCheckBox(t("general.acrylic"))
+        self._chk_acrylic.toggled.connect(lambda v: self._auto_save("general", "acrylic", v, retheme=True))
+        form.addRow("", self._chk_acrylic)
+
+        self._chk_acrylic_topbar = QCheckBox(t("general.acrylic_topbar"))
+        self._chk_acrylic_topbar.toggled.connect(lambda v: self._auto_save("general", "acrylic_topbar", v, retheme=True))
+        form.addRow("", self._chk_acrylic_topbar)
+
+        op_row = QHBoxLayout()
+        self._sld_opacity = QSlider(Qt.Orientation.Horizontal)
+        self._sld_opacity.setRange(0, 100)
+        self._lbl_opacity = QLabel("25%")
+        self._lbl_opacity.setStyleSheet("font-weight: 700;")
+        self._sld_opacity.valueChanged.connect(lambda v: self._lbl_opacity.setText(f"{v}%"))
+        self._sld_opacity.sliderReleased.connect(self._commit_acrylic_sliders)
+        op_row.addWidget(self._sld_opacity, 1)
+        op_row.addWidget(self._lbl_opacity)
+        form.addRow(self._icon_label_row("sliders", "Opacité acrylique :", bold=True), op_row)
+
+        bl_row = QHBoxLayout()
+        self._sld_blur = QSlider(Qt.Orientation.Horizontal)
+        self._sld_blur.setRange(0, 100)
+        self._lbl_blur = QLabel("65%")
+        self._lbl_blur.setStyleSheet("font-weight: 700;")
+        self._sld_blur.valueChanged.connect(lambda v: self._lbl_blur.setText(f"{v}%"))
+        self._sld_blur.sliderReleased.connect(self._commit_acrylic_sliders)
+        bl_row.addWidget(self._sld_blur, 1)
+        bl_row.addWidget(self._lbl_blur)
+        form.addRow(self._icon_label_row("sparkles", "Intensité du flou :", bold=True), bl_row)
+
+        self._chk_animations = QCheckBox(t("general.animations"))
+        self._chk_animations.toggled.connect(lambda v: self._auto_save("general", "animations", v))
+        form.addRow("", self._chk_animations)
+
+        self._chk_dyslexic = QCheckBox(t("general.open_dyslexic"))
+        self._chk_dyslexic.toggled.connect(lambda v: self._auto_save("general", "open_dyslexic", v, retheme=True))
+        form.addRow("", self._chk_dyslexic)
+
+        self._chk_startup = QCheckBox(t("general.startup"))
+        self._chk_startup.toggled.connect(lambda v: self._auto_save("general", "launch_at_startup", v))
+        form.addRow("", self._chk_startup)
+
+        btn_onboarding = QPushButton(t("general.relaunch_onboarding"))
+        btn_onboarding.setIcon(svg_icon("sparkles", p["text"], 15))
+        btn_onboarding.clicked.connect(self.onboarding_requested.emit)
+        form.addRow("", btn_onboarding)
+        layout.addWidget(app_box)
+
+        # Workspace & Permissions Box (portable AiVoiceData default)
+        ws_box = QGroupBox("Dossier de travail et Autorisations")
+        ws_form = QFormLayout(ws_box)
+        ws_form.setSpacing(12)
+
+        ws_row = QHBoxLayout()
+        self._txt_base_dir = QLineEdit()
+        self._txt_base_dir.editingFinished.connect(
+            lambda: self._auto_save("workspace", "base_dir", self._txt_base_dir.text().strip())
+        )
+        ws_row.addWidget(self._txt_base_dir, 1)
+        btn_browse = QPushButton("Parcourir")
+        btn_browse.clicked.connect(self._pick_base_dir)
+        ws_row.addWidget(btn_browse)
+        ws_form.addRow("Dossier de base :", ws_row)
+
+        self._chk_session_dir = QCheckBox("Créer un nouveau sous-dossier (date et heure) à chaque lancement")
+        self._chk_session_dir.toggled.connect(lambda v: self._auto_save("workspace", "auto_create_session_dir", v))
+        ws_form.addRow("", self._chk_session_dir)
+
+        self._chk_admin_mode = QCheckBox("Mode Administrateur / Auto-approbation des actions CLI")
+        self._chk_admin_mode.toggled.connect(lambda v: self._auto_save("workspace", "admin_mode", v))
+        ws_form.addRow("", self._chk_admin_mode)
+
+        self._chk_run_as_admin = QCheckBox("Exécuter AiVoice en tant qu'administrateur (UAC Windows)")
+        self._chk_run_as_admin.toggled.connect(self._on_run_as_admin_toggled)
+        ws_form.addRow("", self._chk_run_as_admin)
+        layout.addWidget(ws_box)
+
+        # Updates
+        upd_box = QGroupBox(t("general.updates"))
+        upd_l = QVBoxLayout(upd_box)
+        self._chk_auto_update = QCheckBox(t("general.auto_update"))
+        self._chk_auto_update.toggled.connect(lambda v: self._auto_save("general", "auto_update", v))
+        upd_l.addWidget(self._chk_auto_update)
+
+        upd_row = QHBoxLayout()
+        self._lbl_update_status = QLabel(t("app.version_label", version=APP_VERSION))
+        self._lbl_update_status.setObjectName("muted")
+        upd_row.addWidget(self._lbl_update_status, 1)
+        self._btn_check_update = QPushButton(t("general.check_updates"))
+        self._btn_check_update.setIcon(svg_icon("refresh", p["text"], 15))
+        self._btn_check_update.clicked.connect(self._on_check_updates)
+        upd_row.addWidget(self._btn_check_update)
+        upd_l.addLayout(upd_row)
+        layout.addWidget(upd_box)
+
+        layout.addStretch()
+        return w
+
+    def _on_run_as_admin_toggled(self, v: bool) -> None:
+        self._auto_save("general", "run_as_admin", v)
+        if self._loading or not v or sys.platform != "win32":
+            return
+        try:
+            import ctypes
+            if not ctypes.windll.shell32.IsUserAnAdmin():
+                reply = QMessageBox.question(
+                    self,
+                    "Élévation Administrateur",
+                    "Voulez-vous redémarrer AiVoice maintenant avec les privilèges administrateur (UAC) ?",
+                )
+                if reply == QMessageBox.StandardButton.Yes:
+                    params = " ".join(f'"{a}"' for a in sys.argv) if not getattr(sys, "frozen", False) else ""
+                    target = sys.executable
+                    ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", target, params, None, 1)
+                    if ret > 32:
+                        from PyQt6.QtWidgets import QApplication
+                        QApplication.quit()
+        except Exception as e:
+            self._show_error_popup(f"Impossible d'élever les privilèges : {e}")
+
+    def _show_error_popup(self, message: str) -> None:
+        conversation_logger.log_event("ERROR", "Popup d'erreur affiché", message, level="ERROR")
+        QMessageBox.critical(self, "Une erreur est survenue", message)
+
+    def _pick_base_dir(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self, "Choisir le dossier de base AiVoice", self._txt_base_dir.text() or str(DEFAULT_WORKSPACE_BASE)
+        )
+        if chosen:
+            self._txt_base_dir.setText(chosen)
+            self._auto_save("workspace", "base_dir", chosen)
+            self._auto_save("workspace", "current_dir", chosen)
+
+    def _commit_acrylic_sliders(self) -> None:
+        if self._loading:
+            return
+        config.set("general", "acrylic_opacity", value=int(self._sld_opacity.value()))
+        config.set("general", "acrylic_blur", value=int(self._sld_blur.value()))
+        apply_theme()
+        self.settings_changed.emit()
+
+    def _apply_acrylic_debounced(self) -> None:
+        apply_theme()
+        self.settings_changed.emit()
+
+    def _on_lang_changed(self) -> None:
+        if self._loading:
+            return
+        code = self._cmb_lang.currentData() or "en"
+        config.set("general", "language", value=code)
+        i18n.set_language(code)
+        conversation_logger.log_event("SETTING", "Language changed", code)
+        self.refresh_labels()
+        self.settings_changed.emit()
+
+    def _on_theme_changed(self) -> None:
+        if self._loading:
+            return
+        theme_key = self._cmb_theme.currentData() or "auto"
+        config.set("general", "theme", value=theme_key)
+        conversation_logger.log_event("SETTING", "Theme changed", theme_key)
+        apply_theme()
+        self.refresh_labels()
+        self.settings_changed.emit()
+
+    def _auto_save(self, section: str, key: str, value, retheme: bool = False) -> None:
+        if self._loading:
+            return
+        config.set(section, key, value=value)
+        conversation_logger.log_event("SETTING", f"{section}.{key}", str(value))
+        if retheme:
+            apply_theme()
+            self.refresh_labels()
+        self.settings_changed.emit()
+
+    def _on_check_updates(self) -> None:
+        self._btn_check_update.setEnabled(False)
+        conversation_logger.log_event("UPDATE", "Manual update check started")
+        loop = asyncio.new_event_loop()
+
+        def _done(info) -> None:
+            self._btn_check_update.setEnabled(True)
+            if info.error:
+                self._lbl_update_status.setText(t("general.update_error"))
+                return
+            if info.available:
+                if (
+                    QMessageBox.question(
+                        self, t("general.updates"), t("general.update_available", version=info.latest_version)
+                    )
+                    == QMessageBox.StandardButton.Yes
+                ):
+                    self._download_update(info.download_url)
+            else:
+                self._lbl_update_status.setText(t("general.update_up_to_date", version=info.current_version))
+
+        def _bg() -> None:
+            asyncio.set_event_loop(loop)
+            res = loop.run_until_complete(check_for_updates())
+            loop.close()
+            dispatch_to_main(lambda: _done(res))
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _download_update(self, url: str) -> None:
+        loop = asyncio.new_event_loop()
+
+        def _bg() -> None:
+            asyncio.set_event_loop(loop)
+            try:
+                loop.run_until_complete(download_and_launch_installer(url))
+            except Exception as e:
+                conversation_logger.log_exception("download_update", e)
+            finally:
+                loop.close()
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    # ------------------------------------------------------------------
+    # Page 2: Raccourcis
+    # ------------------------------------------------------------------
+
+    def _build_shortcuts_page(self) -> QWidget:
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setSpacing(14)
+
+        desc = QLabel(t("shortcuts.desc"))
+        desc.setObjectName("muted")
+        desc.setWordWrap(True)
+        layout.addWidget(desc)
+
+        box = QGroupBox(t("settings.tab.shortcuts"))
+        form = QFormLayout(box)
+        form.setSpacing(12)
+
+        shortcut_defs = [
+            ("combo", "shortcuts.voice_input", "²+f1"),
+            ("mini_voice", "shortcuts.mini_voice", "²+f2"),
+            ("new_chat", "shortcuts.new_chat", "²+f3"),
+            ("text_input", "shortcuts.text_input", "²+f4"),
+            ("stop_speaking", "shortcuts.stop_speaking", "²+f5"),
+            ("mute_ai", "shortcuts.mute_ai", "²+f6"),
+            ("toggle_window", "shortcuts.toggle_window", "ctrl+alt+w"),
+            ("open_settings", "shortcuts.open_settings", "ctrl+alt+p"),
+            ("clear_history", "shortcuts.clear_history", "ctrl+l"),
+        ]
+        self._shortcut_widgets: dict[str, KeycapShortcutWidget] = {}
+        for cfg_key, label_key, default_val in shortcut_defs:
+            kw = KeycapShortcutWidget(config.get("hotkey", cfg_key, default=default_val))
+            kw.combo_changed.connect(lambda val, ck=cfg_key: self._auto_save("hotkey", ck, val))
+            self._shortcut_widgets[cfg_key] = kw
+            form.addRow(t(label_key), kw)
+
+        self._chk_ptt = QCheckBox(t("shortcuts.push_to_talk"))
+        self._chk_ptt.toggled.connect(lambda v: self._auto_save("hotkey", "push_to_talk", v))
+        form.addRow("", self._chk_ptt)
+
+        layout.addWidget(box)
+        layout.addStretch()
+        return w
+
+    # ------------------------------------------------------------------
+    # Page 3: Connexion IA (Grayscale icons + Isolated CLI + Pre-prompt)
+    # ------------------------------------------------------------------
+
+    def _build_ai_page(self) -> QWidget:
+        p = get_palette()
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setSpacing(14)
+
+        top_box = QGroupBox(t("ai.providers"))
+        top_form = QFormLayout(top_box)
+        top_form.setSpacing(10)
+        self._cmb_backend = QComboBox()
+        for backend in list_backends(visible_only=True):
+            self._cmb_backend.addItem(backend.info.display_name, backend.info.name)
+        self._cmb_backend.currentIndexChanged.connect(
+            lambda: self._auto_save("backend", "active", self._cmb_backend.currentData() or "antigravity")
+        )
+        top_form.addRow(t("ai.active_backend"), self._cmb_backend)
+
+        self._chk_enrich_ctx = QCheckBox(t("ai.enrich_context"))
+        self._chk_enrich_ctx.toggled.connect(lambda v: self._auto_save("prompt", "enrich_system_context", v))
+        top_form.addRow("", self._chk_enrich_ctx)
+        layout.addWidget(top_box)
+
+        self._ai_cards.clear()
+        for backend in list_backends(visible_only=True):
+            card = InlineAIProviderCard(backend, grayscale_icons=True)
+            card.accounts_changed.connect(self.settings_changed.emit)
+            card.error_occurred.connect(self._show_error_popup)
+            self._ai_cards.append(card)
+            layout.addWidget(card)
+
+        self._btn_toggle_pp = QPushButton(t("ai.show_preprompt"))
+        self._btn_toggle_pp.setIcon(svg_icon("chevron-down", p["text"], 15))
+        self._btn_toggle_pp.clicked.connect(self._toggle_preprompt)
+        layout.addWidget(self._btn_toggle_pp, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        self._pp_box = QGroupBox(t("ai.pre_prompt"))
+        pp_l = QVBoxLayout(self._pp_box)
+        self._txt_pre_prompt = QPlainTextEdit()
+        self._txt_pre_prompt.setFixedHeight(155)
+        self._txt_pre_prompt.textChanged.connect(
+            lambda: self._auto_save("prompt", "pre_prompt", self._txt_pre_prompt.toPlainText())
+        )
+        pp_l.addWidget(self._txt_pre_prompt)
+        self._pp_box.hide()
+        layout.addWidget(self._pp_box)
+
+        layout.addStretch()
+        return w
+
+    def _toggle_preprompt(self) -> None:
+        p = get_palette()
+        vis = not self._pp_box.isVisible()
+        self._pp_box.setVisible(vis)
+        self._btn_toggle_pp.setText(t("ai.hide_preprompt") if vis else t("ai.show_preprompt"))
+        self._btn_toggle_pp.setIcon(svg_icon("chevron-up" if vis else "chevron-down", p["text"], 15))
+
+    # ------------------------------------------------------------------
+    # Page 4: Audio (Flat layout + Right round orange Mic Test)
+    # ------------------------------------------------------------------
+
+    def _build_audio_page(self) -> QWidget:
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setSpacing(18)
+
+        box = QGroupBox(t("settings.tab.audio"))
+        form = QFormLayout(box)
+        form.setSpacing(12)
+
+        self._cmb_stt_engine = QComboBox()
+        self._cmb_stt_engine.addItem(t("audio.engine.google"), "google")
+        self._cmb_stt_engine.addItem("Vosk Neural Streaming (Local rapide hors ligne)", "vosk")
+        self._cmb_stt_engine.addItem(t("audio.engine.whisper"), "whisper")
+        if sys.platform == "win32":
+            self._cmb_stt_engine.addItem(t("audio.engine.windows"), "windows_sapi")
+        self._cmb_stt_engine.currentIndexChanged.connect(self._on_stt_engine_changed)
+        form.addRow(self._icon_label_row("cpu", t("audio.engine")), self._cmb_stt_engine)
+
+        self._cmb_whisper_model = QComboBox()
+        for m in ("tiny", "base", "small", "medium", "large-v3"):
+            self._cmb_whisper_model.addItem(m, m)
+        self._cmb_whisper_model.currentIndexChanged.connect(
+            lambda: self._auto_save("stt", "model", self._cmb_whisper_model.currentData() or "base")
+        )
+        form.addRow(self._icon_label_row("waveform", t("audio.whisper_model")), self._cmb_whisper_model)
+
+        self._cmb_stt_lang = QComboBox()
+        for lang in i18n.available_languages():
+            self._cmb_stt_lang.addItem(f"{lang['native_name']} ({lang['code']})", lang["code"])
+        self._cmb_stt_lang.addItem("Auto", "auto")
+        self._cmb_stt_lang.currentIndexChanged.connect(
+            lambda: self._auto_save("stt", "language", self._cmb_stt_lang.currentData() or "en")
+        )
+        form.addRow(self._icon_label_row("globe", t("audio.language")), self._cmb_stt_lang)
+
+        self._cmb_mic = QComboBox()
+        self._cmb_mic.currentIndexChanged.connect(
+            lambda: self._auto_save("stt", "mic_device", self._cmb_mic.currentData() or "")
+        )
+        form.addRow(self._icon_label_row("mic", t("audio.microphone")), self._cmb_mic)
+
+        self._spn_silence = QSpinBox()
+        self._spn_silence.setRange(500, 6000)
+        self._spn_silence.setSingleStep(100)
+        self._spn_silence.valueChanged.connect(lambda v: self._auto_save("stt", "silence_timeout_ms", v))
+        form.addRow(self._icon_label_row("time", t("audio.silence_timeout")), self._spn_silence)
+
+        gate_row = QHBoxLayout()
+        self._sld_gate = QSlider(Qt.Orientation.Horizontal)
+        self._sld_gate.setRange(2, 60)
+        self._lbl_gate_val = QLabel("12")
+        self._sld_gate.valueChanged.connect(self._on_gate_changed)
+        gate_row.addWidget(self._sld_gate, 1)
+        gate_row.addWidget(self._lbl_gate_val)
+        form.addRow(self._icon_label_row("sliders", "Seuil de détection voix (Gate) :"), gate_row)
+
+        self._chk_auto_send = QCheckBox("Envoyer automatiquement après la dictée vocale")
+        self._chk_auto_send.toggled.connect(lambda v: self._auto_save("stt", "auto_send_after_speech", v))
+        form.addRow("", self._chk_auto_send)
+
+        self._chk_noise_red = QCheckBox(t("audio.noise_reduction"))
+        self._chk_noise_red.toggled.connect(lambda v: self._auto_save("stt", "noise_reduction", v))
+        form.addRow("", self._chk_noise_red)
+
+        self._chk_sound_cues = QCheckBox(t("audio.sound_effects"))
+        self._chk_sound_cues.toggled.connect(lambda v: self._auto_save("tts", "sound_effects", v))
+        form.addRow(self._icon_label_row("sound", ""), self._chk_sound_cues)
+        layout.addWidget(box)
+
+        # Flat Mic Test section directly on page (waveform + round orange button + live transcript underneath)
+        hint = QLabel(t("audio.mic_hint"))
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+
+        wave_row = QHBoxLayout()
+        wave_row.setSpacing(12)
+        self._mic_waveform = WaveformWidget(bars=40)
+        wave_row.addWidget(self._mic_waveform, 1)
+
+        p = get_palette()
+        self._btn_test_mic = QPushButton()
+        self._btn_test_mic.setObjectName("round_hover_orange")
+        self._btn_test_mic.setIcon(svg_icon("mic", p["text"], 16))
+        self._btn_test_mic.setIconSize(QSize(16, 16))
+        self._btn_test_mic.setToolTip(t("audio.mic_test"))
+        self._btn_test_mic.clicked.connect(self._toggle_mic_test)
+        wave_row.addWidget(self._btn_test_mic)
+        layout.addLayout(wave_row)
+
+        self._lbl_mic_live_text = QLabel("En attente de parole...")
+        self._lbl_mic_live_text.setObjectName("muted")
+        self._lbl_mic_live_text.setWordWrap(True)
+        layout.addWidget(self._lbl_mic_live_text)
+
+        layout.addStretch()
+        return w
+
+    def _populate_audio_devices_async(self) -> None:
+        if self._devices_loaded:
+            return
+        self._devices_loaded = True
+        ins = list_input_devices()
+        outs = list_output_devices()
+        def_in_name, def_out_name = get_default_device_names()
+        was = self._loading
+        self._loading = True
+        cur_mic = str(config.get("stt", "mic_device", default=""))
+        cur_spk = str(config.get("tts", "output_device", default=""))
+        self._cmb_mic.clear()
+        self._cmb_speaker.clear()
+
+        def_mic_lbl = f"Par défaut (Windows) — {def_in_name}" if def_in_name else t("audio.mic_default")
+        self._cmb_mic.addItem(def_mic_lbl, "")
+        sel_mic = 0
+        for dev in ins:
+            self._cmb_mic.addItem(dev["name"], dev["name"])
+            if cur_mic and dev["name"] == cur_mic:
+                sel_mic = self._cmb_mic.count() - 1
+        self._cmb_mic.setCurrentIndex(sel_mic)
+
+        def_spk_lbl = f"Par défaut (Windows) — {def_out_name}" if def_out_name else t("tts.speaker_default")
+        self._cmb_speaker.addItem(def_spk_lbl, "")
+        sel_spk = 0
+        for dev in outs:
+            self._cmb_speaker.addItem(dev["name"], dev["name"])
+            if cur_spk and dev["name"] == cur_spk:
+                sel_spk = self._cmb_speaker.count() - 1
+        self._cmb_speaker.setCurrentIndex(sel_spk)
+        self._loading = was
+
+    def _on_gate_changed(self, v: int) -> None:
+        thresh = round(v / 1000.0, 3)
+        self._lbl_gate_val.setText(f"{v}")
+        self._auto_save("stt", "vad_threshold", thresh)
+
+    def _on_stt_engine_changed(self) -> None:
+        eng = self._cmb_stt_engine.currentData() or "google"
+        self._cmb_whisper_model.setEnabled(eng == "whisper")
+        self._auto_save("stt", "engine", eng)
+
+    def _toggle_mic_test(self) -> None:
+        if self._is_testing_mic:
+            self.stop_mic_test()
+        else:
+            dev_idx = resolve_input_device(self._cmb_mic.currentData() or "")
+            out_idx = resolve_output_device(self._cmb_speaker.currentData() or "")
+            self._mic_transcript_pending = ""
+            self._lbl_mic_live_text.setText("Parlez dans votre micro pour tester la détection en direct...")
+            self._mic_tester = MicTester(
+                on_level=lambda lv: setattr(self, "_mic_level_pending", lv),
+                on_transcript=lambda txt: setattr(self, "_mic_transcript_pending", txt),
+            )
+            try:
+                self._mic_tester.start(device_index=dev_idx, echo=True, output_device_index=out_idx)
+                self._is_testing_mic = True
+                self._mic_waveform.set_active(True)
+                self._mic_ui_timer.start()
+                self._btn_test_mic.setProperty("active", "true")
+                self._btn_test_mic.style().unpolish(self._btn_test_mic)
+                self._btn_test_mic.style().polish(self._btn_test_mic)
+                self._btn_test_mic.setIcon(svg_icon("stop", "#FFFFFF", 16))
+            except Exception as e:
+                conversation_logger.log_exception("toggle_mic_test", e)
+                self._show_error_popup(f"Erreur microphone : {e}")
+
+    def stop_mic_test(self) -> None:
+        p = get_palette()
+        self._is_testing_mic = False
+        self._mic_ui_timer.stop()
+        if self._mic_tester:
+            self._mic_tester.stop()
+            self._mic_tester = None
+        if hasattr(self, "_mic_waveform"):
+            self._mic_waveform.set_active(False)
+            self._btn_test_mic.setProperty("active", "false")
+            self._btn_test_mic.style().unpolish(self._btn_test_mic)
+            self._btn_test_mic.style().polish(self._btn_test_mic)
+            self._btn_test_mic.setIcon(svg_icon("mic", p["text"], 16))
+
+    def _flush_mic_level(self) -> None:
+        if self._is_testing_mic:
+            self._mic_waveform.push_level(self._mic_level_pending)
+            if self._mic_transcript_pending:
+                self._lbl_mic_live_text.setText(f"« {self._mic_transcript_pending} »")
+
+    # ------------------------------------------------------------------
+    # Page 5: Synthèse vocale (5 engines incl. Piper Neural AI Local)
+    # ------------------------------------------------------------------
+
+    def _build_tts_page(self) -> QWidget:
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setSpacing(14)
+
+        box = QGroupBox(t("settings.tab.tts"))
+        form = QFormLayout(box)
+        form.setSpacing(12)
+
+        self._cmb_tts_engine = QComboBox()
+        self._cmb_tts_engine.addItem("Kokoro ONNX — Voix humaine IA (Local)", "kokoro")
+        self._cmb_tts_engine.addItem("Microsoft Edge Neural (Voix HD)", "edge")
+        self._cmb_tts_engine.addItem("Piper Neural AI (Local hors ligne)", "piper")
+        self._cmb_tts_engine.addItem("Microsoft Windows SAPI5 (Hors ligne)", "sapi")
+        if sys.platform == "win32":
+            self._cmb_tts_engine.addItem("Windows System.Speech (Natif)", "windows_onecore")
+        self._cmb_tts_engine.addItem("Google TTS (En ligne)", "google")
+        self._cmb_tts_engine.currentIndexChanged.connect(self._on_tts_engine_changed)
+        form.addRow(self._icon_label_row("cpu", t("tts.engine")), self._cmb_tts_engine)
+
+        self._cmb_tts_voice = QComboBox()
+        self._cmb_tts_voice.currentIndexChanged.connect(
+            lambda: self._auto_save("tts", "voice", self._cmb_tts_voice.currentData() or "fr-FR-DeniseNeural")
+        )
+        form.addRow(self._icon_label_row("volume", t("tts.voice")), self._cmb_tts_voice)
+
+        sp_row = QHBoxLayout()
+        self._sld_rate = QSlider(Qt.Orientation.Horizontal)
+        self._sld_rate.setRange(-20, 60)
+        self._sld_rate.valueChanged.connect(self._on_rate_changed)
+        self._lbl_rate_val = QLabel("+25%")
+        sp_row.addWidget(self._sld_rate, 1)
+        sp_row.addWidget(self._lbl_rate_val)
+        form.addRow(self._icon_label_row("tachometer", t("tts.speed")), sp_row)
+
+        pi_row = QHBoxLayout()
+        self._sld_pitch = QSlider(Qt.Orientation.Horizontal)
+        self._sld_pitch.setRange(-50, 50)
+        self._sld_pitch.valueChanged.connect(self._on_pitch_changed)
+        self._lbl_pitch_val = QLabel("+0Hz")
+        pi_row.addWidget(self._sld_pitch, 1)
+        pi_row.addWidget(self._lbl_pitch_val)
+        form.addRow(self._icon_label_row("waveform", "Hauteur (Pitch)"), pi_row)
+
+        vol_row = QHBoxLayout()
+        self._sld_volume = QSlider(Qt.Orientation.Horizontal)
+        self._sld_volume.setRange(0, 100)
+        self._sld_volume.valueChanged.connect(self._on_volume_changed)
+        self._lbl_vol_val = QLabel("100%")
+        vol_row.addWidget(self._sld_volume, 1)
+        vol_row.addWidget(self._lbl_vol_val)
+        form.addRow(self._icon_label_row("volume", "Volume"), vol_row)
+
+        self._cmb_speaker = QComboBox()
+        self._cmb_speaker.addItem(t("tts.speaker_default"), "")
+        self._cmb_speaker.currentIndexChanged.connect(
+            lambda: self._auto_save("tts", "output_device", self._cmb_speaker.currentData() or "")
+        )
+        form.addRow(self._icon_label_row("speaker", t("tts.speaker")), self._cmb_speaker)
+
+        btn_test = QPushButton(t("tts.test_voice"))
+        btn_test.setObjectName("primary")
+        btn_test.setIcon(svg_icon("volume", "#FFFFFF", 15))
+        btn_test.clicked.connect(self._on_test_tts)
+        form.addRow("", btn_test)
+
+        layout.addWidget(box)
+        layout.addStretch()
+        return w
+
+    def _on_tts_engine_changed(self) -> None:
+        eng = self._cmb_tts_engine.currentData() or "edge"
+        if not self._loading:
+            config.set("tts", "engine", value=eng)
+            conversation_logger.log_event("SETTING", "tts.engine", eng)
+        self._populate_tts_voices()
+
+    def _populate_tts_voices(self) -> None:
+        was_loading = self._loading
+        self._loading = True
+        eng = self._cmb_tts_engine.currentData() or "edge"
+        cur = config.get("tts", "voice", default="fr-FR-DeniseNeural")
+        self._cmb_tts_voice.clear()
+        for vid, label in list_voices_for_engine(eng):
+            self._cmb_tts_voice.addItem(label, vid)
+        idx = self._cmb_tts_voice.findData(cur)
+        if idx >= 0:
+            self._cmb_tts_voice.setCurrentIndex(idx)
+        elif self._cmb_tts_voice.count() > 0:
+            # Automatically switch saved voice to a valid voice for the newly picked engine!
+            self._cmb_tts_voice.setCurrentIndex(0)
+            if not was_loading:
+                config.set("tts", "voice", value=self._cmb_tts_voice.currentData())
+        self._loading = was_loading
+
+    def _on_rate_changed(self, v: int) -> None:
+        txt = f"{'+' if v >= 0 else ''}{v}%"
+        self._lbl_rate_val.setText(txt)
+        self._auto_save("tts", "rate", txt)
+
+    def _on_pitch_changed(self, v: int) -> None:
+        txt = f"{'+' if v >= 0 else ''}{v}Hz"
+        self._lbl_pitch_val.setText(txt)
+        self._auto_save("tts", "pitch", txt)
+
+    def _on_volume_changed(self, v: int) -> None:
+        self._lbl_vol_val.setText(f"{v}%")
+        self._auto_save("tts", "volume", v)
+
+    def _on_test_tts(self) -> None:
+        sample = t("tts.test_sample")
+        conversation_logger.log_event("TTS", "Test voice clicked", sample)
+        loop = asyncio.new_event_loop()
+
+        def _bg() -> None:
+            asyncio.set_event_loop(loop)
+            err = ""
+            try:
+                loop.run_until_complete(tts_player.speak_test(sample))
+            except Exception as e:
+                err = str(e)
+            finally:
+                loop.close()
+            if err:
+                dispatch_to_main(lambda: self._show_error_popup(f"Erreur synthèse vocale : {err}"))
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    # ------------------------------------------------------------------
+    # Page 6: Log (Portable History Browser + Colored YAML/Log Viewer)
+    # ------------------------------------------------------------------
+
+    def _build_log_page(self) -> QWidget:
+        p = get_palette()
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setSpacing(12)
+
+        self._chk_log_enabled = QCheckBox(t("log.enabled"))
+        self._chk_log_enabled.toggled.connect(lambda v: self._auto_save("logging", "enabled", v))
+        layout.addWidget(self._chk_log_enabled)
+
+        btn_row = QHBoxLayout()
+        self._cmb_log_file = QComboBox()
+        self._cmb_log_file.setMinimumWidth(240)
+        self._cmb_log_file.currentIndexChanged.connect(self._refresh_logs_view)
+        btn_row.addWidget(self._cmb_log_file, 1)
+
+        btn_open = QPushButton(t("log.open_folder"))
+        btn_open.setIcon(svg_icon("folder-open", p["text"], 15))
+        btn_open.clicked.connect(self._open_logs_folder)
+        btn_row.addWidget(btn_open)
+
+        btn_ref = QPushButton("Actualiser")
+        btn_ref.setIcon(svg_icon("refresh", p["text"], 15))
+        btn_ref.clicked.connect(lambda: (self._populate_log_files(), self._refresh_logs_view()))
+        btn_row.addWidget(btn_ref)
+        layout.addLayout(btn_row)
+
+        layout.addWidget(QLabel(t("log.recent")))
+        self._txt_logs = QPlainTextEdit()
+        self._txt_logs.setReadOnly(True)
+        self._txt_logs.setStyleSheet("font-family: Consolas, monospace; font-size: 12px;")
+        self._log_highlighter = _LogColorHighlighter(self._txt_logs.document())
+        layout.addWidget(self._txt_logs, 1)
+        self._populate_log_files()
+        return w
+
+    def _populate_log_files(self) -> None:
+        if not hasattr(self, "_cmb_log_file"):
+            return
+        cur = self._cmb_log_file.currentData()
+        self._cmb_log_file.blockSignals(True)
+        self._cmb_log_file.clear()
+        log_dir = Path(config.get("logging", "log_dir", default=str(DATA_DIR / "logs")))
+        actions_log = log_dir / "actions.log"
+        self._cmb_log_file.addItem("actions.log (Journal principal)", str(actions_log))
+        sess_dir = log_dir / "sessions"
+        if sess_dir.exists():
+            for md in sorted(sess_dir.glob("*.md"), reverse=True)[:40]:
+                self._cmb_log_file.addItem(f"Session: {md.name}", str(md))
+        if cur:
+            idx = self._cmb_log_file.findData(cur)
+            if idx >= 0:
+                self._cmb_log_file.setCurrentIndex(idx)
+        self._cmb_log_file.blockSignals(False)
+
+    def _refresh_logs_view(self) -> None:
+        txt = ""
+        if hasattr(self, "_cmb_log_file") and self._cmb_log_file.currentData():
+            sel = Path(self._cmb_log_file.currentData())
+            if sel.exists():
+                try:
+                    lines = sel.read_text(encoding="utf-8", errors="ignore").splitlines()
+                    txt = "\n".join(lines[-250:])
+                except Exception:
+                    txt = ""
+        if not txt:
+            txt = conversation_logger.get_recent_logs_text()
+        self._txt_logs.setPlainText(txt or t("log.empty"))
+        sb = self._txt_logs.verticalScrollBar()
+        sb.setValue(sb.maximum())
+
+    def _open_logs_folder(self) -> None:
+        log_dir = Path(config.get("logging", "log_dir", default=str(DATA_DIR / "logs")))
+        log_dir.mkdir(parents=True, exist_ok=True)
+        if sys.platform == "win32":
+            os.startfile(str(log_dir))  # type: ignore[attr-defined]
+        else:
+            subprocess.Popen(["xdg-open", str(log_dir)])
+
+    _UPDATED_CREDITS_TEXT = (
+        "AiVoice v1.6 — Développé par Pinou007 avec l'assistance de l'IA.\n\n"
+        "Architecture modulaire 100% portable (AiVoiceData/) :\n"
+        "• Interface & Design : Python 3 + PyQt6, style sobre inspiré d'Ollama, chat transparent sans cadre & Acrylique Windows natif\n"
+        "• Thèmes : Auto, Clair, Sombre, OLED, Nord, Minuit, Sépia, Ardoise, Forêt, Aurore, Océan & Ivoire\n"
+        "• Polices & Icônes : Plus Jakarta Sans, OpenDyslexic, Boxicons (MIT) & Lobe Icons (fournisseurs IA)\n"
+        "• Reconnaissance vocale (STT) : Google Speech Recognition, Vosk Neural Streaming (local), faster-whisper (local) & Windows Speech\n"
+        "• Synthèse vocale (TTS) : Kokoro ONNX (voix humaine IA locale), Piper Neural AI, Microsoft Edge Neural, Windows SAPI5, System.Speech & Google TTS\n"
+        "• Backends IA (Compte unique natif) : Google Antigravity CLI (agy) & Anthropic Claude CLI (claude)\n"
+        "• Raccourcis globaux : Capture multi-périphériques (clavier dont ²+F1..F6 & boutons souris)"
+    )
+
+    def _build_credits_page(self) -> QWidget:
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setSpacing(14)
+
+        self._credits_title = QLabel(t("credits.title"))
+        self._credits_title.setObjectName("section_title")
+        layout.addWidget(self._credits_title)
+
+        card = QFrame()
+        card.setObjectName("card")
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(20, 18, 20, 18)
+        self._credits_body = QLabel(self._UPDATED_CREDITS_TEXT)
+        self._credits_body.setWordWrap(True)
+        self._credits_body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._credits_body.setStyleSheet("line-height: 1.55;")
+        cl.addWidget(self._credits_body)
+        layout.addWidget(card)
+        layout.addStretch()
+        return w
+
+    # ------------------------------------------------------------------
+    # Load & Refresh
+    # ------------------------------------------------------------------
+
+    def load_values(self) -> None:
+        self._loading = True
+        try:
+            idx = self._cmb_lang.findData(config.get("general", "language", default="en"))
+            if idx >= 0:
+                self._cmb_lang.setCurrentIndex(idx)
+            idx = self._cmb_theme.findData(config.get("general", "theme", default="auto"))
+            if idx >= 0:
+                self._cmb_theme.setCurrentIndex(idx)
+            self._chk_acrylic.setChecked(bool(config.get("general", "acrylic", default=True)))
+            self._chk_acrylic_topbar.setChecked(bool(config.get("general", "acrylic_topbar", default=True)))
+            op = max(0, min(100, int(config.get("general", "acrylic_opacity", default=25))))
+            self._sld_opacity.setValue(op)
+            self._lbl_opacity.setText(f"{op}%")
+            bl = int(config.get("general", "acrylic_blur", default=65))
+            self._sld_blur.setValue(bl)
+            self._lbl_blur.setText(f"{bl}%")
+
+            self._chk_animations.setChecked(bool(config.get("general", "animations", default=True)))
+            self._chk_dyslexic.setChecked(bool(config.get("general", "open_dyslexic", default=False)))
+            self._chk_startup.setChecked(bool(config.get("general", "launch_at_startup", default=False)))
+            self._chk_auto_update.setChecked(bool(config.get("general", "auto_update", default=True)))
+
+            self._txt_base_dir.setText(str(config.get("workspace", "base_dir", default=str(DEFAULT_WORKSPACE_BASE))))
+            self._chk_session_dir.setChecked(bool(config.get("workspace", "auto_create_session_dir", default=True)))
+            self._chk_admin_mode.setChecked(bool(config.get("workspace", "admin_mode", default=True)))
+            self._chk_run_as_admin.setChecked(bool(config.get("general", "run_as_admin", default=False)))
+
+            self._chk_ptt.setChecked(bool(config.get("hotkey", "push_to_talk", default=False)))
+
+            idx = self._cmb_backend.findData(config.get("backend", "active", default="antigravity"))
+            if idx >= 0:
+                self._cmb_backend.setCurrentIndex(idx)
+            self._chk_enrich_ctx.setChecked(bool(config.get("prompt", "enrich_system_context", default=True)))
+            self._txt_pre_prompt.setPlainText(config.get("prompt", "pre_prompt", default=""))
+            for c in self._ai_cards:
+                c.refresh_state()
+
+            idx = self._cmb_stt_engine.findData(config.get("stt", "engine", default="google"))
+            if idx >= 0:
+                self._cmb_stt_engine.setCurrentIndex(idx)
+            self._cmb_whisper_model.setEnabled(self._cmb_stt_engine.currentData() == "whisper")
+            idx = self._cmb_whisper_model.findData(config.get("stt", "model", default="base"))
+            if idx >= 0:
+                self._cmb_whisper_model.setCurrentIndex(idx)
+            idx = self._cmb_stt_lang.findData(config.get("stt", "language", default="fr"))
+            if idx >= 0:
+                self._cmb_stt_lang.setCurrentIndex(idx)
+            self._spn_silence.setValue(int(config.get("stt", "silence_timeout_ms", default=2400)))
+            gate_val = max(2, min(60, int(round(float(config.get("stt", "vad_threshold", default=0.012)) * 1000))))
+            self._sld_gate.setValue(gate_val)
+            self._lbl_gate_val.setText(f"{gate_val}")
+            self._chk_auto_send.setChecked(bool(config.get("stt", "auto_send_after_speech", default=True)))
+            self._chk_noise_red.setChecked(bool(config.get("stt", "noise_reduction", default=True)))
+            self._chk_sound_cues.setChecked(bool(config.get("tts", "sound_effects", default=True)))
+
+            idx = self._cmb_tts_engine.findData(config.get("tts", "engine", default="edge"))
+            if idx >= 0:
+                self._cmb_tts_engine.setCurrentIndex(idx)
+            self._populate_tts_voices()
+
+            rate_str = str(config.get("tts", "rate", default="+25%")).replace("%", "").replace("+", "")
+            try:
+                self._sld_rate.setValue(int(rate_str))
+            except ValueError:
+                self._sld_rate.setValue(25)
+
+            pitch_str = str(config.get("tts", "pitch", default="+0Hz")).replace("Hz", "").replace("+", "")
+            try:
+                self._sld_pitch.setValue(int(pitch_str))
+            except ValueError:
+                self._sld_pitch.setValue(0)
+
+            vol_val = _parse_volume_pct(config.get("tts", "volume", default=100))
+            self._sld_volume.setValue(vol_val)
+            self._lbl_vol_val.setText(f"{vol_val}%")
+
+            self._chk_log_enabled.setChecked(bool(config.get("logging", "enabled", default=True)))
+            self._refresh_logs_view()
+        finally:
+            self._loading = False
+
+    def refresh_labels(self) -> None:
+        p = get_palette()
+        self._btn_back.setIcon(svg_icon("arrow-back", p["text"], 17))
+        self._btn_back.setToolTip(f"{t('settings.close')} (Esc)")
+        self._nav_title.setText(t("settings.title"))
+        for btn, icon_name, key in self._nav_buttons:
+            btn.setText(t(key))
+            btn.setIcon(svg_icon(icon_name, p["accent"] if btn.isChecked() else p["text"], 16))
+        for sbtn, key in self._social_buttons:
+            sbtn.setIcon(svg_icon(key, p["text"], 15))
+        self._btn_support.setText(t("footer.support"))
+        self._btn_support.setIcon(svg_icon("heart", p["accent"], 15))
+        self._footer_info.setText(f"<b>{t('app.name')}</b>  •  {t('app.version_label', version=APP_VERSION)}")
+        self._credits_title.setText(t("credits.title"))
+        self._credits_body.setText(self._UPDATED_CREDITS_TEXT)
+        for c in self._ai_cards:
+            c.refresh_state()

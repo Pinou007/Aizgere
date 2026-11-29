@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="gradLeft" x1="10%" y1="15%" x2="90%" y2="85%">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="45%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="gradRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#EC4899"/>
+    </linearGradient>
+    <linearGradient id="gradSpark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A855F7"/>
+      <stop offset="55%" stop-color="#EC4899"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Flowing touching prism wings inspired by modern AI marks -->
+  <path d="M 20 88 C 15 78, 20 65, 29 56 L 54 27 C 60 20, 68 20, 74 27 L 61 56 L 44 88 C 38 97, 25 97, 20 88 Z"
+        fill="url(#gradLeft)"/>
+  <path d="M 108 88 C 113 78, 108 65, 99 56 L 74 27 C 68 20, 60 20, 54 27 L 67 56 L 84 88 C 90 97, 103 97, 108 88 Z"
+        fill="url(#gradRight)" opacity="0.93"/>
+  <path d="M 44 73 C 52 57, 76 57, 84 73 C 76 88, 68 99, 64 108 C 60 99, 52 88, 44 73 Z"
+        fill="url(#gradSpark)"/>
+</svg>

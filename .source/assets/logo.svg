@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <!-- Artistic flowing Orange Gradient A-Shape Emblem (Transparent Background) -->
+    <linearGradient id="gradLeft" x1="10%" y1="15%" x2="90%" y2="85%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="45%" stop-color="#FB923C"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="gradRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDBA74"/>
+      <stop offset="50%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#DC2626"/>
+    </linearGradient>
+    <linearGradient id="gradSpark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FB923C"/>
+      <stop offset="55%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#B91C1C"/>
+    </linearGradient>
+  </defs>
+
+  <path d="M 14 96 C 8 84, 14 69, 25 58 L 53 22 C 59 14, 69 14, 75 22 L 60 58 L 41 96 C 34 107, 20 107, 14 96 Z"
+        fill="url(#gradLeft)"/>
+  <path d="M 114 96 C 120 84, 114 69, 103 58 L 75 22 C 69 14, 59 14, 53 22 L 68 58 L 87 96 C 94 107, 108 107, 114 96 Z"
+        fill="url(#gradRight)" opacity="0.95"/>
+  <path d="M 41 78 C 50 60, 78 60, 87 78 C 78 95, 69 108, 64 118 C 59 108, 50 95, 41 78 Z"
+        fill="url(#gradSpark)"/>
+</svg>

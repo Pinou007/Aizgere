@@ -1,0 +1,31 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.source/.venv/
+Include/
+Lib/
+Scripts/
+pyvenv.cfg
+*.egg-info/
+
+# PyInstaller & Build Artifacts
+build/
+dist/
+Compiles
+
+# Portable Runtime User Data, Credentials & Logs
+AiVoiceData/
+logs/
+*.log
+.pytest_cache/
+.source/.pytest_cache/
+.coverage
+
+# Backups & OS Metadata
+.sauvegard/
+.extra/
+.agent/
+.DS_Store
+Thumbs.db

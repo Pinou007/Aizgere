@@ -1,0 +1,588 @@
+/*
+ * VoiceAgent — Acrylic Dark Theme
+ * Inspired by Windows 11 Fluent / Acrylic design language.
+ * Palette: Deep charcoal + electric blue accent + subtle whites
+ */
+
+/* =====================================================================
+   GLOBAL BASE
+   ===================================================================== */
+
+* {
+    font-family: "Segoe UI", "Inter", "SF Pro Display", system-ui, sans-serif;
+    font-size: 13px;
+    color: #E8EAED;
+    outline: none;
+}
+
+QWidget {
+    background-color: transparent;
+}
+
+QMainWindow,
+QDialog {
+    background-color: #1A1B1E;
+}
+
+/* =====================================================================
+   POPUP WINDOW — glass card
+   ===================================================================== */
+
+#popup_root {
+    background-color: rgba(26, 27, 30, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+}
+
+#popup_header {
+    background-color: rgba(255, 255, 255, 0.04);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-top-left-radius: 16px;
+    border-top-right-radius: 16px;
+    padding: 10px 16px;
+    min-height: 44px;
+}
+
+#popup_body {
+    padding: 12px 16px;
+}
+
+/* =====================================================================
+   HISTORY / CONVERSATION VIEW
+   ===================================================================== */
+
+#history_container {
+    background-color: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    padding: 8px;
+}
+
+QScrollArea {
+    background-color: transparent;
+    border: none;
+}
+
+QScrollBar:vertical {
+    background: rgba(255, 255, 255, 0.04);
+    width: 6px;
+    border-radius: 3px;
+    margin: 0;
+}
+
+QScrollBar::handle:vertical {
+    background: rgba(255, 255, 255, 0.18);
+    border-radius: 3px;
+    min-height: 24px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: rgba(100, 180, 255, 0.5);
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0;
+}
+
+/* =====================================================================
+   MESSAGE BUBBLES
+   ===================================================================== */
+
+#bubble_user {
+    background-color: rgba(66, 133, 244, 0.22);
+    border: 1px solid rgba(66, 133, 244, 0.35);
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin: 4px 0;
+}
+
+#bubble_assistant {
+    background-color: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin: 4px 0;
+}
+
+#bubble_user QLabel,
+#bubble_assistant QLabel {
+    color: #E8EAED;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+#bubble_speaker_label {
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.4);
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+/* =====================================================================
+   INPUT AREA
+   ===================================================================== */
+
+#input_container {
+    background-color: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 2px;
+}
+
+#input_container:focus-within {
+    border-color: rgba(66, 133, 244, 0.6);
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+QLineEdit,
+QTextEdit {
+    background-color: transparent;
+    border: none;
+    color: #E8EAED;
+    font-size: 13px;
+    padding: 8px 10px;
+    selection-background-color: rgba(66, 133, 244, 0.5);
+}
+
+QLineEdit::placeholder,
+QTextEdit[placeholderText] {
+    color: rgba(255, 255, 255, 0.3);
+}
+
+/* =====================================================================
+   WAVEFORM INDICATOR
+   ===================================================================== */
+
+#waveform_widget {
+    background-color: rgba(66, 133, 244, 0.08);
+    border: 1px solid rgba(66, 133, 244, 0.2);
+    border-radius: 8px;
+    min-height: 36px;
+}
+
+/* =====================================================================
+   STATUS BAR
+   ===================================================================== */
+
+#status_bar {
+    background-color: rgba(255, 255, 255, 0.03);
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    border-bottom-left-radius: 16px;
+    border-bottom-right-radius: 16px;
+    padding: 6px 16px;
+    min-height: 30px;
+}
+
+#status_label {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.4);
+}
+
+#status_label[state="listening"] {
+    color: #4FC3F7;
+}
+
+#status_label[state="processing"] {
+    color: #FFB74D;
+}
+
+#status_label[state="speaking"] {
+    color: #81C995;
+}
+
+#status_label[state="error"] {
+    color: #F28B82;
+}
+
+/* =====================================================================
+   BUTTONS — PRIMARY
+   ===================================================================== */
+
+QPushButton {
+    background-color: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    color: #E8EAED;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 7px 16px;
+    min-height: 32px;
+}
+
+QPushButton:hover {
+    background-color: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+QPushButton:pressed {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+QPushButton:disabled {
+    color: rgba(255, 255, 255, 0.25);
+    border-color: rgba(255, 255, 255, 0.05);
+}
+
+/* PRIMARY accent button */
+QPushButton#btn_primary {
+    background-color: rgba(66, 133, 244, 0.85);
+    border-color: rgba(66, 133, 244, 0.5);
+    color: #FFFFFF;
+    font-weight: 600;
+}
+
+QPushButton#btn_primary:hover {
+    background-color: rgba(66, 133, 244, 1.0);
+    border-color: #4285F4;
+}
+
+QPushButton#btn_primary:pressed {
+    background-color: rgba(50, 110, 200, 1.0);
+}
+
+/* MIC button — round */
+QPushButton#btn_mic {
+    background-color: rgba(66, 133, 244, 0.15);
+    border: 1.5px solid rgba(66, 133, 244, 0.5);
+    border-radius: 20px;
+    min-width: 40px;
+    max-width: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    padding: 0;
+    font-size: 18px;
+}
+
+QPushButton#btn_mic:hover {
+    background-color: rgba(66, 133, 244, 0.28);
+    border-color: #4285F4;
+}
+
+QPushButton#btn_mic[recording="true"] {
+    background-color: rgba(244, 67, 54, 0.25);
+    border-color: rgba(244, 67, 54, 0.8);
+}
+
+/* STOP / CANCEL button */
+QPushButton#btn_stop {
+    background-color: rgba(244, 67, 54, 0.15);
+    border-color: rgba(244, 67, 54, 0.4);
+    color: #F28B82;
+    border-radius: 8px;
+    padding: 5px 12px;
+    font-size: 11px;
+}
+
+QPushButton#btn_stop:hover {
+    background-color: rgba(244, 67, 54, 0.25);
+}
+
+/* ICON-only toolbar buttons */
+QPushButton#btn_icon {
+    background-color: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 4px;
+    font-size: 15px;
+    min-width: 28px;
+    max-width: 28px;
+    min-height: 28px;
+    max-height: 28px;
+}
+
+QPushButton#btn_icon:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* =====================================================================
+   SETTINGS WINDOW
+   ===================================================================== */
+
+#settings_window {
+    background-color: #1A1B1E;
+}
+
+#settings_sidebar {
+    background-color: rgba(255, 255, 255, 0.025);
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+    min-width: 180px;
+    max-width: 200px;
+}
+
+#settings_content {
+    background-color: transparent;
+    padding: 20px 24px;
+}
+
+#section_title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #E8EAED;
+    margin-bottom: 16px;
+}
+
+#settings_group {
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 12px;
+}
+
+#group_title {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.45);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 10px;
+}
+
+/* Sidebar nav buttons */
+QPushButton#nav_btn {
+    background-color: transparent;
+    border: none;
+    border-radius: 8px;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 13px;
+    text-align: left;
+    padding: 8px 12px;
+    min-height: 36px;
+    font-weight: 400;
+}
+
+QPushButton#nav_btn:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+    color: #E8EAED;
+}
+
+QPushButton#nav_btn[active="true"] {
+    background-color: rgba(66, 133, 244, 0.18);
+    color: #7BAAF7;
+    font-weight: 500;
+}
+
+/* =====================================================================
+   FORM ELEMENTS
+   ===================================================================== */
+
+QLabel {
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 12px;
+}
+
+QLabel#label_heading {
+    color: #E8EAED;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+QComboBox {
+    background-color: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    color: #E8EAED;
+    font-size: 12px;
+    padding: 6px 10px;
+    min-height: 32px;
+}
+
+QComboBox:hover {
+    border-color: rgba(255, 255, 255, 0.22);
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+QComboBox:focus {
+    border-color: rgba(66, 133, 244, 0.6);
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 24px;
+}
+
+QComboBox::down-arrow {
+    image: none;
+    width: 0;
+    height: 0;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #242529;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    color: #E8EAED;
+    selection-background-color: rgba(66, 133, 244, 0.3);
+    padding: 4px;
+    outline: none;
+}
+
+QSlider::groove:horizontal {
+    background-color: rgba(255, 255, 255, 0.1);
+    height: 4px;
+    border-radius: 2px;
+}
+
+QSlider::handle:horizontal {
+    background-color: #4285F4;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    margin: -6px 0;
+    border: 2px solid rgba(255, 255, 255, 0.2);
+}
+
+QSlider::sub-page:horizontal {
+    background-color: #4285F4;
+    border-radius: 2px;
+}
+
+QCheckBox {
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 12px;
+    spacing: 8px;
+}
+
+QCheckBox::indicator {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    border: 1.5px solid rgba(255, 255, 255, 0.25);
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+QCheckBox::indicator:checked {
+    background-color: #4285F4;
+    border-color: #4285F4;
+}
+
+QCheckBox::indicator:hover {
+    border-color: rgba(255, 255, 255, 0.45);
+}
+
+/* =====================================================================
+   ACCOUNT LIST ITEMS
+   ===================================================================== */
+
+#account_item {
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 6px;
+}
+
+#account_item:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+#account_item[active="true"] {
+    border-color: rgba(66, 133, 244, 0.5);
+    background-color: rgba(66, 133, 244, 0.08);
+}
+
+#account_name {
+    font-size: 13px;
+    font-weight: 500;
+    color: #E8EAED;
+}
+
+#account_email {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.4);
+}
+
+#credit_badge {
+    background-color: rgba(129, 201, 149, 0.15);
+    border: 1px solid rgba(129, 201, 149, 0.3);
+    border-radius: 10px;
+    padding: 2px 8px;
+    font-size: 10px;
+    color: #81C995;
+    font-weight: 600;
+}
+
+#credit_badge[low="true"] {
+    background-color: rgba(242, 139, 130, 0.15);
+    border-color: rgba(242, 139, 130, 0.3);
+    color: #F28B82;
+}
+
+/* =====================================================================
+   HOTKEY RECORDER
+   ===================================================================== */
+
+#hotkey_field {
+    background-color: rgba(255, 255, 255, 0.07);
+    border: 1.5px dashed rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    color: #7BAAF7;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 14px;
+    text-align: center;
+    letter-spacing: 1px;
+    min-height: 36px;
+}
+
+#hotkey_field[recording="true"] {
+    border-color: rgba(66, 133, 244, 0.7);
+    background-color: rgba(66, 133, 244, 0.1);
+    color: #4285F4;
+}
+
+/* =====================================================================
+   PRE-PROMPT EDITOR
+   ===================================================================== */
+
+#pre_prompt_editor {
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    color: #E8EAED;
+    font-family: "Cascadia Code", "Consolas", "JetBrains Mono", monospace;
+    font-size: 11px;
+    padding: 10px;
+    line-height: 1.6;
+    selection-background-color: rgba(66, 133, 244, 0.4);
+}
+
+#pre_prompt_editor:focus {
+    border-color: rgba(66, 133, 244, 0.5);
+}
+
+/* =====================================================================
+   SEPARATORS & MISC
+   ===================================================================== */
+
+QFrame[frameShape="4"],
+QFrame[frameShape="HLine"] {
+    color: rgba(255, 255, 255, 0.07);
+    max-height: 1px;
+}
+
+QToolTip {
+    background-color: #2A2B2E;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    color: #E8EAED;
+    font-size: 11px;
+    padding: 5px 8px;
+}
+
+/* Loading spinner / progress */
+QProgressBar {
+    background-color: rgba(255, 255, 255, 0.07);
+    border: none;
+    border-radius: 3px;
+    max-height: 3px;
+    text-align: center;
+}
+
+QProgressBar::chunk {
+    background-color: #4285F4;
+    border-radius: 3px;
+}

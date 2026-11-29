@@ -1,0 +1,43 @@
+# VoiceAgent — Python Dependencies
+# Core UI
+PyQt6>=6.6.0
+PyQt6-Qt6>=6.6.0
+
+# Global hotkey (cross-platform)
+pynput>=1.7.6
+keyboard>=0.13.5
+
+# Speech-to-text (local Whisper, Vosk, Google Speech)
+faster-whisper>=1.0.0
+vosk>=0.3.45
+SpeechRecognition>=3.10.0
+sounddevice>=0.4.6
+soundfile>=0.12.1
+numpy>=1.24.0
+
+# Text-to-speech (Online + Local Human-like Neural AI)
+edge-tts>=6.1.9
+kokoro-onnx>=0.4.0
+pyttsx3>=2.90
+gTTS>=2.5.0
+piper-tts>=1.2.0
+pyaudio>=0.2.14
+
+# Config & storage
+tomli>=2.0.1; python_version < '3.11'
+tomli-w>=1.0.0
+keyring>=24.3.0
+
+# Async & utilities
+aiofiles>=23.2.1
+aiohttp>=3.9.0
+psutil>=5.9.0
+platformdirs>=4.1.0
+
+# Audio processing
+webrtcvad>=2.0.10
+
+# Dev / testing
+pytest>=7.4.0
+pytest-asyncio>=0.23.0
+pytest-qt>=4.3.0
