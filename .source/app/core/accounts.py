@@ -160,8 +160,12 @@ class AccountManager:
                 print(f"[AccountManager] Failed to load profiles: {exc}")
                 self._profiles = []
 
+    def save(self) -> None:
+        self._save()
+
     def _save(self) -> None:
         PROFILES_DIR.mkdir(parents=True, exist_ok=True)
+        PROFILES_INDEX.parent.mkdir(parents=True, exist_ok=True)
         PROFILES_INDEX.write_text(
             json.dumps([p.to_dict() for p in self._profiles], indent=2, default=str),
             encoding="utf-8",

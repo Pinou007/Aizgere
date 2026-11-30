@@ -159,7 +159,7 @@ class OnboardingView(QWidget):
         sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         sc.viewport().setStyleSheet("background: transparent;")
         w = QWidget()
-        w.setAutoFillBackground(False)
+        w.setStyleSheet("background: transparent;")
         l = QVBoxLayout(w)
         l.setAlignment(Qt.AlignmentFlag.AlignTop)
         l.setSpacing(10)
@@ -172,11 +172,13 @@ class OnboardingView(QWidget):
         self._lbl_ai_desc = QLabel(t("onboarding.step_ai_desc"))
         self._lbl_ai_desc.setObjectName("muted")
         self._lbl_ai_desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._lbl_ai_desc.setWordWrap(True)
         l.addWidget(self._lbl_ai_desc)
 
-        # Full color brand icons in Onboarding (Antigravity + Claude Code only)
+        # Full color brand icons in Onboarding (Antigravity, Claude Code & Local ~8 GB RAM Ollama LLM)
         for backend in list_backends(visible_only=True):
             card = InlineAIProviderCard(backend, grayscale_icons=False)
+            card.error_occurred.connect(lambda msg: QMessageBox.critical(self, "Une erreur est survenue", msg))
             l.addWidget(card)
 
         sc.setWidget(w)

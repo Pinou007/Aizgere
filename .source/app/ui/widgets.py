@@ -15,6 +15,7 @@ AiVoice — Reusable Animated UI Widgets
 from __future__ import annotations
 
 import html
+import os
 import re
 import sys
 import threading
@@ -50,9 +51,13 @@ from PyQt6.QtWidgets import (
 
 from app.core.accounts import account_manager
 from app.core.cli_auth import (
+    OLLAMA_8GB_MODELS,
+    ensure_ollama_background,
     is_cli_installed,
     launch_cli_login,
+    list_ollama_installed_models_sync,
     model_supports_effort,
+    pull_ollama_model_sync,
     start_silent_installer,
     verify_cli_connection,
     verify_model_selection,
@@ -86,20 +91,29 @@ class _MainThreadDispatcher(QObject):
 _DISPATCHER: Optional[_MainThreadDispatcher] = None
 
 
-def dispatch_to_main(fn) -> None:
-    """Invoke `fn()` safely on the Qt main thread even when called from a plain `threading.Thread`."""
+def init_main_dispatcher() -> None:
+    """Initialize main-thread dispatcher while on the Qt GUI thread."""
     global _DISPATCHER
+    app = QApplication.instance()
+    if app is not None and _DISPATCHER is None and threading.current_thread() is threading.main_thread():
+        _DISPATCHER = _MainThreadDispatcher()
+
+
+def dispatch_to_main(fn) -> None:
+    """Invoke `fn()` safely on the Qt main thread from any thread."""
     app = QApplication.instance()
     if app is None:
         fn()
         return
-    if _DISPATCHER is None:
-        _DISPATCHER = _MainThreadDispatcher()
-        if threading.current_thread() is threading.main_thread():
-            _DISPATCHER.moveToThread(app.thread())
-        else:
-            _DISPATCHER.moveToThread(app.thread())
-    _DISPATCHER.invoked.emit(fn)
+    if threading.current_thread() is threading.main_thread():
+        init_main_dispatcher()
+        fn()
+        return
+    if _DISPATCHER is not None:
+        _DISPATCHER.invoked.emit(fn)
+    else:
+        from PyQt6.QtCore import QMetaObject
+        QMetaObject.invokeMethod(app, lambda: fn(), Qt.ConnectionType.QueuedConnection)
 
 
 class AnimatedStack(QStackedWidget):
@@ -150,9 +164,11 @@ class LoadingSpinner(QWidget):
         self._icon = QLabel()
         self._icon.setFixedSize(size + 4, size + 4)
         self._icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._icon.setStyleSheet("background: transparent; border: none;")
         hl.addWidget(self._icon)
         self._lbl = QLabel(text)
         self._lbl.setObjectName("muted")
+        self._lbl.setStyleSheet("background: transparent; border: none;")
         self._lbl.setWordWrap(True)
         hl.addWidget(self._lbl, 1)
 
@@ -228,79 +244,207 @@ class ToastNotification(QFrame):
         QTimer.singleShot(3800, self.close)
 
 
-class MiniVoicePill(QFrame):
-    """Discrete floating pill at bottom of screen for headless mini-mic mode."""
+class MiniVoicePill(QWidget):
+    """
+    Ultra-discreet, non-clickable floating HUD pill (top-most above all windows):
+    - Zero borders / zero contours, ~30% opacity & light blur, smooth fade animation
+    - Shows dictated speech ABOVE live waveform curve while talking,
+      then quick AI text response briefly before fading out automatically.
+    """
 
     stop_clicked = pyqtSignal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
+        self.setObjectName("mini_pill")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.Tool
             | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowTransparentForInput
+            | Qt.WindowType.WindowDoesNotAcceptFocus
         )
-        self.setFixedSize(250, 44)
-        p = get_palette()
-        self.setStyleSheet(
-            f"QFrame {{ background-color: {p['surface']}; color: {p['text']}; "
-            f"border: 1.5px solid {p['accent']}; border-radius: 22px; }}"
-        )
-        hl = QHBoxLayout(self)
-        hl.setContentsMargins(14, 6, 10, 6)
-        hl.setSpacing(8)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setMinimumWidth(210)
+        self.setMaximumWidth(310)
 
+        self._anim: Optional[QPropertyAnimation] = None
+        self._hide_timer = QTimer(self)
+        self._hide_timer.setSingleShot(True)
+        self._hide_timer.setInterval(4200)
+        self._hide_timer.timeout.connect(self._fade_out_and_hide)
+
+        vl = QVBoxLayout(self)
+        vl.setContentsMargins(14, 8, 14, 8)
+        vl.setSpacing(4)
+
+        # Live spoken speech / AI text response row (strictly borderless & transparent)
+        self._text_lbl = QLabel("")
+        self._text_lbl.setWordWrap(True)
+        self._text_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._text_lbl.setStyleSheet("background: transparent; border: none; font-size: 11px; font-weight: 500;")
+        self._text_lbl.hide()
+        vl.addWidget(self._text_lbl)
+
+        # Waveform + small icon row
+        wave_row = QHBoxLayout()
+        wave_row.setContentsMargins(0, 0, 0, 0)
+        wave_row.setSpacing(8)
         self._icon = QLabel()
-        self._icon.setStyleSheet("border: none; background: transparent;")
-        hl.addWidget(self._icon)
+        self._icon.setFixedSize(16, 16)
+        self._icon.setStyleSheet("background: transparent; border: none;")
+        wave_row.addWidget(self._icon)
 
-        self._label = QLabel(t("status.listening"))
-        self._label.setStyleSheet("border: none; background: transparent; font-weight: 600; font-size: 12px;")
-        hl.addWidget(self._label, 1)
+        self._waveform = WaveformWidget(bars=22)
+        self._waveform.setMinimumHeight(20)
+        self._waveform.setMaximumHeight(24)
+        wave_row.addWidget(self._waveform, 1)
 
-        self._spinner = LoadingSpinner(size=16)
-        self._spinner.hide()
-        hl.addWidget(self._spinner)
+        self._status_lbl = QLabel(t("status.listening"))
+        self._status_lbl.setStyleSheet("background: transparent; border: none; font-size: 11px; font-weight: 600;")
+        self._status_lbl.hide()
+        wave_row.addWidget(self._status_lbl, 1)
+        vl.addLayout(wave_row)
 
-        self._btn_stop = QPushButton()
-        self._btn_stop.setObjectName("round_orange")
-        self._btn_stop.setIcon(svg_icon("stop", "#FFFFFF", 14))
-        self._btn_stop.clicked.connect(self.stop_clicked.emit)
-        hl.addWidget(self._btn_stop)
+        self.setWindowOpacity(0.0)
+
+    def paintEvent(self, event) -> None:
+        from PyQt6.QtGui import QPainterPath
+        p = get_palette()
+        h = p["bg_solid"].lstrip("#")
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        path = QPainterPath()
+        rad = min(18.0, self.height() / 2.0)
+        path.addRoundedRect(0.0, 0.0, float(self.width()), float(self.height()), rad, rad)
+        # ~30% translucency with zero outline/border
+        painter.fillPath(path, QColor(r, g, b, 78))
+        painter.end()
+
+    def _apply_topmost_backdrop(self) -> None:
+        if sys.platform != "win32" or os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return
+        try:
+            import ctypes
+            hwnd = int(self.winId())
+            # Force HWND_TOPMOST above all desktop apps without activating/stealing focus
+            ctypes.windll.user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+            dwmapi = ctypes.windll.dwmapi
+            # Rounded corners + light 30%-feel Mica backdrop
+            corner = ctypes.c_int(2)  # DWMWCP_ROUND
+            dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner), ctypes.sizeof(corner))
+            bd = ctypes.c_int(2)  # DWMSBT_MAINWINDOW (~30% frosted glass)
+            dwmapi.DwmSetWindowAttribute(hwnd, 38, ctypes.byref(bd), ctypes.sizeof(bd))
+        except Exception:
+            pass
+
+    def _fade_to(self, target_opacity: float, duration: int = 180, hide_after: bool = False) -> None:
+        if self._anim is not None:
+            self._anim.stop()
+        anim = QPropertyAnimation(self, b"windowOpacity", self)
+        anim.setDuration(duration)
+        anim.setStartValue(float(self.windowOpacity()))
+        anim.setEndValue(target_opacity)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        if hide_after:
+            anim.finished.connect(self.hide)
+        self._anim = anim
+        anim.start()
+
+    def _fade_out_and_hide(self) -> None:
+        self._fade_to(0.0, duration=260, hide_after=True)
+
+    def push_level(self, level: float) -> None:
+        self._waveform.push_level(level)
+
+    def set_transcript(self, text: str) -> None:
+        clean = (text or "").strip()
+        if clean:
+            self._text_lbl.setText(f"«\u00a0{clean[:110]}\u00a0»")
+            self._text_lbl.show()
+        else:
+            self._text_lbl.hide()
+        self.adjustSize()
+        self._reposition()
+
+    def set_ai_text(self, text: str) -> None:
+        from app.core.tts import clean_markdown_for_speech
+        clean = clean_markdown_for_speech(text or "").strip()
+        if not clean:
+            return
+        if len(clean) > 150:
+            clean = clean[:147].rstrip() + "..."
+        self._text_lbl.setText(clean)
+        self._text_lbl.show()
+        self._waveform.hide()
+        self._status_lbl.setText(t("status.speaking"))
+        self._status_lbl.show()
+        self.adjustSize()
+        self._reposition()
+        self._hide_timer.start()
 
     def set_state(self, status: str) -> None:
         p = get_palette()
+        self._text_lbl.setStyleSheet(f"color: {p['text']}; background: transparent; border: none; font-size: 11px; font-weight: 500;")
+        self._status_lbl.setStyleSheet(f"color: {p['accent']}; background: transparent; border: none; font-size: 11px; font-weight: 600;")
+
         if status == "listening":
-            self._icon.setPixmap(svg_icon("mic", p["accent"], 18).pixmap(18, 18))
-            self._label.setText(t("status.listening"))
-            self._spinner.stop()
-            self._btn_stop.show()
+            self._hide_timer.stop()
+            self._icon.setPixmap(svg_icon("mic", p["accent"], 15).pixmap(15, 15))
+            self._text_lbl.hide()
+            self._text_lbl.setText("")
+            self._status_lbl.hide()
+            self._waveform.set_active(True)
+            self._waveform.show()
+            self.adjustSize()
             self._reposition()
             self.show()
+            self._apply_topmost_backdrop()
+            self._fade_to(0.88, duration=180)
         elif status == "processing":
-            self._icon.setPixmap(svg_icon("cpu", p["accent"], 18).pixmap(18, 18))
-            self._label.setText(t("status.processing"))
-            self._spinner.start()
-            self._btn_stop.hide()
+            self._hide_timer.stop()
+            self._icon.setPixmap(svg_icon("cpu", p["accent"], 15).pixmap(15, 15))
+            self._waveform.set_active(False)
+            self._waveform.hide()
+            self._status_lbl.setText(t("status.processing"))
+            self._status_lbl.show()
+            self.adjustSize()
             self._reposition()
             self.show()
+            self._apply_topmost_backdrop()
+            self._fade_to(0.88, duration=160)
         elif status == "speaking":
-            self._icon.setPixmap(svg_icon("volume", p["accent"], 18).pixmap(18, 18))
-            self._label.setText(t("status.speaking"))
-            self._spinner.stop()
-            self._btn_stop.show()
+            self._hide_timer.stop()
+            self._icon.setPixmap(svg_icon("volume", p["accent"], 15).pixmap(15, 15))
+            self._waveform.hide()
+            self._status_lbl.setText(t("status.speaking"))
+            self._status_lbl.show()
+            self.adjustSize()
             self._reposition()
             self.show()
+            self._apply_topmost_backdrop()
+            self._fade_to(0.88, duration=160)
         else:
-            self._spinner.stop()
-            self.hide()
+            self._waveform.set_active(False)
+            # Keep quick AI response readable briefly before fading out!
+            if self._text_lbl.isVisible() and self._text_lbl.text().strip():
+                self._hide_timer.start()
+            else:
+                self._fade_out_and_hide()
 
     def _reposition(self) -> None:
         screen = QApplication.primaryScreen()
         if screen:
             geo = screen.availableGeometry()
-            x = geo.center().x() - self.width() // 2
-            y = geo.bottom() - self.height() - 24
+            w = max(210, min(310, self.sizeHint().width() + 8))
+            h = max(36, self.sizeHint().height())
+            self.resize(w, h)
+            x = geo.center().x() - w // 2
+            y = geo.top() + 18
             self.move(x, y)
 
 
@@ -572,10 +716,10 @@ def _format_bubble_html(raw: str, p: dict[str, str]) -> str:
         lang = html.escape((m.group(1) or "code").strip())
         code = html.escape(m.group(2).strip("\n"))
         block = (
-            f"<div style='background:{p['surface_translucent']}; border:1px solid {p['border']}; "
-            f"border-radius:4px; padding:8px 10px; margin:6px 0;'>"
-            f"<div style='font-size:10px; color:{p['accent']}; font-weight:700; margin-bottom:4px;'>{lang.upper()}</div>"
-            f"<pre style='margin:0; font-family:Consolas,monospace; font-size:12px; white-space:pre-wrap;'>{code}</pre>"
+            f"<div style='background:rgba(128,128,128,0.10); border:1px solid {p['border']}; "
+            f"border-radius:5px; padding:7px 10px; margin:6px 0;'>"
+            f"<div style='font-size:10px; color:{p['accent']}; font-weight:700; margin-bottom:4px; background:transparent;'>{lang.upper()}</div>"
+            f"<pre style='margin:0; font-family:Consolas,monospace; font-size:12px; white-space:pre-wrap; background:transparent;'>{code}</pre>"
             f"</div>"
         )
         idx = len(code_placeholders)
@@ -585,16 +729,16 @@ def _format_bubble_html(raw: str, p: dict[str, str]) -> str:
     processed = re.sub(r"```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```", _stash_code, raw)
     esc = html.escape(processed)
 
-    # Replace [[speak]] / [[nospeak]] markers with clean inline tinted icon badges
+    # Transparent inline icon badges (no heavy opaque boxes behind chat text!)
     speak_badge = (
-        f"<span style='display:inline-block; background:{p['accent_soft']}; color:{p['accent']}; "
-        f"padding:1px 6px; border-radius:3px; font-size:11px; font-weight:600; margin-right:4px;'>"
-        f"<img src='{vol_uri}' width='11' height='11' style='vertical-align:middle;'/> Vocal</span> "
+        f"<span style='display:inline-block; background:transparent; color:{p['accent']}; "
+        f"padding:0px 4px 0px 0px; font-size:11px; font-weight:600; margin-right:4px;'>"
+        f"<img src='{vol_uri}' width='11' height='11' style='vertical-align:middle;'/> Vocal ·</span> "
     )
     nospeak_badge = (
-        f"<span style='display:inline-block; background:{p['surface_alt']}; color:{p['text_muted']}; "
-        f"padding:1px 6px; border-radius:3px; font-size:11px; font-weight:600; margin-right:4px;'>"
-        f"<img src='{eye_uri}' width='11' height='11' style='vertical-align:middle;'/> Détails</span> "
+        f"<span style='display:inline-block; background:transparent; color:{p['text_muted']}; "
+        f"padding:0px 4px 0px 0px; font-size:11px; font-weight:600; margin-right:4px;'>"
+        f"<img src='{eye_uri}' width='11' height='11' style='vertical-align:middle;'/> Détails ·</span> "
     )
     esc = re.sub(r"\[\[speak\]\]", speak_badge, esc, flags=re.IGNORECASE)
     esc = re.sub(r"\[\[/speak\]\]", "", esc, flags=re.IGNORECASE)
@@ -602,12 +746,12 @@ def _format_bubble_html(raw: str, p: dict[str, str]) -> str:
     esc = re.sub(r"\[\[/nospeak\]\]", "", esc, flags=re.IGNORECASE)
 
     # Inline markdown: headers, bold, inline code, bullet points
-    esc = re.sub(r"^###\s+(.+)$", r"<div style='font-size:14px;font-weight:700;margin:4px 0;'>\1</div>", esc, flags=re.MULTILINE)
-    esc = re.sub(r"^##\s+(.+)$", r"<div style='font-size:15px;font-weight:700;margin:4px 0;'>\1</div>", esc, flags=re.MULTILINE)
+    esc = re.sub(r"^###\s+(.+)$", r"<div style='font-size:14px;font-weight:700;margin:4px 0;background:transparent;'>\1</div>", esc, flags=re.MULTILINE)
+    esc = re.sub(r"^##\s+(.+)$", r"<div style='font-size:15px;font-weight:700;margin:4px 0;background:transparent;'>\1</div>", esc, flags=re.MULTILINE)
     esc = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", esc)
     esc = re.sub(
         r"`([^`]+)`",
-        rf"<code style='background:{p['surface_alt']}; padding:1px 4px; border-radius:3px; font-family:Consolas,monospace;'>\1</code>",
+        rf"<code style='background:rgba(128,128,128,0.14); padding:1px 4px; border-radius:3px; font-family:Consolas,monospace; color:{p['accent']};'>\1</code>",
         esc,
     )
     esc = re.sub(r"^\s*[•\-]\s+(.+)$", r"<div style='margin-left:10px;'>• \1</div>", esc, flags=re.MULTILINE)
@@ -815,23 +959,25 @@ class KeycapShortcutWidget(QFrame):
         self._captured_parts: list[str] = []
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumHeight(32)
+        self.setMinimumHeight(30)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 4, 8, 4)
-        layout.setSpacing(5)
+        layout.setContentsMargins(6, 3, 6, 3)
+        layout.setSpacing(4)
 
         self._caps_container = QWidget()
         self._caps_container.setAutoFillBackground(False)
         self._caps_layout = QHBoxLayout(self._caps_container)
         self._caps_layout.setContentsMargins(0, 0, 0, 0)
-        self._caps_layout.setSpacing(4)
+        self._caps_layout.setSpacing(3)
         layout.addWidget(self._caps_container)
 
-        self._rec_lbl = QLabel("Appuyez sur vos touches ou boutons souris... (Échap pour annuler)")
+        self._rec_lbl = QLabel("Appuyez sur touches/souris... (Échap=annuler)")
         self._rec_lbl.setObjectName("muted")
+        self._rec_lbl.setWordWrap(True)
         self._rec_lbl.hide()
-        layout.addWidget(self._rec_lbl)
+        layout.addWidget(self._rec_lbl, 1)
         layout.addStretch()
 
         self._render_capsules()
@@ -968,14 +1114,18 @@ class KeycapShortcutWidget(QFrame):
 
 class InlineAIProviderCard(QFrame):
     """
-    Single-Account inline AI provider card (Google Antigravity / Claude Code):
-    - No multi-account copying or account switcher clutter
-    - Non-blocking auth verification & CLI terminal launch using main-thread dispatch
-    - Execution permissions & model selection
+    Single-Account inline AI provider card (Google Antigravity / Claude Code / Local 8GB Ollama LLM):
+    - Uses direct Qt pyqtSignals for guaranteed cross-thread UI delivery (no hung spinners!)
+    - Explicit `#subpanel` selector so labels stay 100% transparent over Acrylic
+    - Includes 1-click Local ~8 GB RAM LLM download/setup for Ollama
     """
 
     accounts_changed = pyqtSignal()
     error_occurred = pyqtSignal(str)
+    _sig_auth_verified = pyqtSignal(bool, str, bool)  # ok, detail, user_triggered
+    _sig_model_verified = pyqtSignal(bool, bool, str)
+    _sig_pull_progress = pyqtSignal(str)
+    _sig_pull_done = pyqtSignal(bool, str)
 
     def __init__(self, backend, grayscale_icons: bool = True, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -989,24 +1139,30 @@ class InlineAIProviderCard(QFrame):
         self._install_proc = None
         self._verified_detail = ""
 
+        self._sig_auth_verified.connect(self._apply_auth_result)
+        self._sig_model_verified.connect(self._apply_model_verified)
+        self._sig_pull_progress.connect(self._on_pull_progress)
+        self._sig_pull_done.connect(self._on_pull_done)
+
         self._install_poll_timer = QTimer(self)
-        self._install_poll_timer.setInterval(12000)
+        self._install_poll_timer.setInterval(10000)
         self._install_poll_timer.timeout.connect(self._check_install_progress)
 
         self._build_ui()
         self.refresh_state()
-        QTimer.singleShot(120, self._check_auth_async)
+        QTimer.singleShot(80, self._check_auth_async)
 
     def _build_ui(self) -> None:
         p = get_palette()
         root = QVBoxLayout(self)
-        root.setContentsMargins(12, 10, 12, 10)
+        root.setContentsMargins(10, 10, 10, 10)
         root.setSpacing(8)
 
         header = QHBoxLayout()
-        header.setSpacing(10)
+        header.setSpacing(6)
 
         self._icon_lbl = QLabel()
+        self._icon_lbl.setStyleSheet("background: transparent; border: none;")
         self._icon_lbl.setPixmap(
             svg_icon(self._bname, p["text"], 22, preserve_brand_colors=not self._grayscale, grayscale=self._grayscale).pixmap(22, 22)
         )
@@ -1014,24 +1170,34 @@ class InlineAIProviderCard(QFrame):
 
         col = QVBoxLayout()
         col.setSpacing(1)
-        col.addWidget(QLabel(f"<b>{self._dname}</b>"))
+        title_lbl = QLabel(f"<b>{self._dname}</b>")
+        title_lbl.setWordWrap(True)
+        title_lbl.setMinimumWidth(0)
+        title_lbl.setStyleSheet("background: transparent; border: none;")
+        col.addWidget(title_lbl)
         self._status_lbl = QLabel()
         self._status_lbl.setObjectName("muted")
+        self._status_lbl.setWordWrap(True)
+        self._status_lbl.setMinimumWidth(0)
+        self._status_lbl.setStyleSheet("background: transparent; border: none;")
         col.addWidget(self._status_lbl)
         header.addLayout(col, 1)
 
         self._btn_install = QPushButton(t("ai.install_cli"))
         self._btn_install.setIcon(svg_icon("download", p["text"], 14))
+        self._btn_install.setStyleSheet("padding: 5px 8px;")
         self._btn_install.clicked.connect(self._start_background_install)
         header.addWidget(self._btn_install)
 
-        self._btn_connect = QPushButton("Connexion")
-        self._btn_connect.setIcon(svg_icon("user-check", p["text"], 14))
+        self._btn_connect = QPushButton("Configurer" if self._bname == "ollama" else "Connexion")
+        self._btn_connect.setIcon(svg_icon("download" if self._bname == "ollama" else "shield", p["text"], 14))
+        self._btn_connect.setStyleSheet("padding: 5px 8px;")
         self._btn_connect.clicked.connect(self._toggle_connect_panel)
         header.addWidget(self._btn_connect)
 
         self._btn_settings = QPushButton(t("main.settings"))
         self._btn_settings.setIcon(svg_icon("settings", p["text"], 14))
+        self._btn_settings.setStyleSheet("padding: 5px 8px;")
         self._btn_settings.clicked.connect(self._toggle_settings_panel)
         header.addWidget(self._btn_settings)
 
@@ -1041,15 +1207,21 @@ class InlineAIProviderCard(QFrame):
         self._install_spinner.hide()
         root.addWidget(self._install_spinner)
 
-        # Single-Account CLI Login Panel
+        # Single-Account CLI Login / Local Model Panel (explicit #subpanel keeps child QLabels 100% transparent!)
         self._connect_panel = QFrame()
-        self._connect_panel.setStyleSheet(f"background-color: {p['surface_translucent']}; border-radius: 4px;")
+        self._connect_panel.setObjectName("subpanel")
         cl = QVBoxLayout(self._connect_panel)
         cl.setContentsMargins(10, 8, 10, 8)
         cl.setSpacing(8)
 
-        self._connect_status = QLabel(t("ai.waiting_login"))
+        hint_txt = (
+            "Choisissez un modèle ~8 Go RAM capable d'exécuter vos actions PC hors-ligne, puis cliquez sur Télécharger."
+            if self._bname == "ollama"
+            else t("ai.waiting_login")
+        )
+        self._connect_status = QLabel(hint_txt)
         self._connect_status.setObjectName("muted")
+        self._connect_status.setStyleSheet("background: transparent; border: none;")
         self._connect_status.setWordWrap(True)
         cl.addWidget(self._connect_status)
 
@@ -1057,33 +1229,63 @@ class InlineAIProviderCard(QFrame):
         self._connect_spinner.hide()
         cl.addWidget(self._connect_spinner)
 
-        btn_row = QHBoxLayout()
-        self._btn_cli_login = QPushButton(t("ai.open_login"))
-        self._btn_cli_login.setObjectName("primary")
-        self._btn_cli_login.clicked.connect(self._on_open_login_clicked)
-        btn_row.addWidget(self._btn_cli_login)
+        self._cmb_ollama_pull: Optional[QComboBox] = None
+        if self._bname == "ollama":
+            self._cmb_ollama_pull = QComboBox()
+            for mid, mdesc in OLLAMA_8GB_MODELS:
+                self._cmb_ollama_pull.addItem(mdesc, mid)
+            cur_om = config.get("backend", "ollama_model", default="qwen2.5:7b")
+            oidx = self._cmb_ollama_pull.findData(cur_om)
+            if oidx >= 0:
+                self._cmb_ollama_pull.setCurrentIndex(oidx)
+            self._cmb_ollama_pull.currentIndexChanged.connect(self._on_ollama_pick_changed)
+            cl.addWidget(self._cmb_ollama_pull)
 
-        self._btn_validate = QPushButton(t("ai.validate_login"))
-        self._btn_validate.setIcon(svg_icon("check", p["text"], 14))
-        self._btn_validate.clicked.connect(self._on_validate_clicked)
-        btn_row.addWidget(self._btn_validate)
+        btn_row = QHBoxLayout()
+        if self._bname == "ollama":
+            self._btn_cli_login = QPushButton("Télécharger / Activer ce modèle (~8 Go)")
+            self._btn_cli_login.setObjectName("primary")
+            self._btn_cli_login.setIcon(svg_icon("download", "#FFFFFF", 14))
+            self._btn_cli_login.clicked.connect(self._on_pull_ollama_clicked)
+            btn_row.addWidget(self._btn_cli_login)
+
+            self._btn_validate = QPushButton("Vérifier Ollama")
+            self._btn_validate.setIcon(svg_icon("check", p["text"], 14))
+            self._btn_validate.clicked.connect(self._on_validate_clicked)
+            btn_row.addWidget(self._btn_validate)
+        else:
+            self._btn_cli_login = QPushButton(t("ai.open_login"))
+            self._btn_cli_login.setObjectName("primary")
+            self._btn_cli_login.clicked.connect(self._on_open_login_clicked)
+            btn_row.addWidget(self._btn_cli_login)
+
+            self._btn_validate = QPushButton(t("ai.validate_login"))
+            self._btn_validate.setIcon(svg_icon("check", p["text"], 14))
+            self._btn_validate.clicked.connect(self._on_validate_clicked)
+            btn_row.addWidget(self._btn_validate)
         btn_row.addStretch()
         cl.addLayout(btn_row)
 
         self._connect_panel.hide()
         root.addWidget(self._connect_panel)
 
-        # Inline Per-Provider Settings (Model + Effort + AI Permissions)
+        # Inline Per-Provider Settings (#subpanel -> zero dark boxes on labels/checkboxes)
         self._settings_panel = QFrame()
-        self._settings_panel.setStyleSheet(f"background-color: {p['surface_translucent']}; border-radius: 4px;")
+        self._settings_panel.setObjectName("subpanel")
         sf = QFormLayout(self._settings_panel)
         sf.setContentsMargins(10, 8, 10, 8)
         sf.setSpacing(8)
+        sf.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
 
         self._cmb_model = QComboBox()
-        for m in self._backend.info.default_models:
+        models_src = [m for m, _ in OLLAMA_8GB_MODELS] if self._bname == "ollama" else self._backend.info.default_models
+        if self._bname == "ollama":
+            for m_inst in list_ollama_installed_models_sync():
+                if m_inst not in models_src:
+                    models_src.append(m_inst)
+        for m in models_src:
             self._cmb_model.addItem(m, m)
-        cur_m = config.get("backend", f"{self._bname}_model", default=self._backend.info.default_models[0] if self._backend.info.default_models else "")
+        cur_m = config.get("backend", f"{self._bname}_model", default=models_src[0] if models_src else "")
         idx = self._cmb_model.findData(cur_m)
         if idx >= 0:
             self._cmb_model.setCurrentIndex(idx)
@@ -1103,21 +1305,21 @@ class InlineAIProviderCard(QFrame):
         )
         sf.addRow(self._lbl_effort_title, self._cmb_effort)
 
-        self._chk_auto_approve = QCheckBox("Auto-approuver les commandes et l'édition de fichiers")
+        self._chk_auto_approve = QCheckBox("Auto-approuver commandes & fichiers")
         self._chk_auto_approve.setChecked(bool(config.get("workspace", "admin_mode", default=True)))
         self._chk_auto_approve.toggled.connect(
             lambda v: (config.set("workspace", "admin_mode", value=v), self.accounts_changed.emit())
         )
         sf.addRow("", self._chk_auto_approve)
 
-        self._chk_allow_prog = QCheckBox("Autoriser l'ouverture de programmes & applications")
+        self._chk_allow_prog = QCheckBox("Autoriser ouverture d'applications")
         self._chk_allow_prog.setChecked(bool(config.get("workspace", "allow_programs", default=True)))
         self._chk_allow_prog.toggled.connect(
             lambda v: (config.set("workspace", "allow_programs", value=v), self.accounts_changed.emit())
         )
         sf.addRow("", self._chk_allow_prog)
 
-        self._chk_ask_conf = QCheckBox("Demander confirmation avant toute action système")
+        self._chk_ask_conf = QCheckBox("Demander confirmation avant action")
         self._chk_ask_conf.setChecked(bool(config.get("workspace", "ask_confirmation", default=False)))
         self._chk_ask_conf.toggled.connect(
             lambda v: (config.set("workspace", "ask_confirmation", value=v), self.accounts_changed.emit())
@@ -1132,20 +1334,83 @@ class InlineAIProviderCard(QFrame):
         root.addWidget(self._settings_panel)
         self._sync_effort_support(cur_m)
 
+    def _on_ollama_pick_changed(self) -> None:
+        if self._cmb_ollama_pull is None:
+            return
+        m = str(self._cmb_ollama_pull.currentData() or "qwen2.5:7b")
+        config.set("backend", "ollama_model", value=m)
+        idx = self._cmb_model.findData(m)
+        if idx >= 0:
+            self._cmb_model.blockSignals(True)
+            self._cmb_model.setCurrentIndex(idx)
+            self._cmb_model.blockSignals(False)
+
+    def _on_pull_ollama_clicked(self) -> None:
+        model_name = (
+            str(self._cmb_ollama_pull.currentData())
+            if self._cmb_ollama_pull is not None
+            else str(config.get("backend", "ollama_model", default="qwen2.5:7b"))
+        )
+        config.set("backend", "ollama_model", value=model_name)
+        config.set("backend", "active", value="ollama")
+        self._btn_cli_login.setEnabled(False)
+        self._btn_validate.setEnabled(False)
+        self._connect_spinner.start(f"Téléchargement local de {model_name}...")
+
+        def _bg() -> None:
+            ensure_ollama_background()
+            ok, detail = pull_ollama_model_sync(model_name, progress_cb=lambda msg: self._sig_pull_progress.emit(msg))
+            self._sig_pull_done.emit(ok, detail)
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _on_pull_progress(self, msg: str) -> None:
+        self._connect_spinner.set_text(msg)
+
+    def _on_pull_done(self, ok: bool, detail: str) -> None:
+        self._connect_spinner.stop()
+        self._btn_cli_login.setEnabled(True)
+        self._btn_validate.setEnabled(True)
+        if ok:
+            self._verified_detail = f"Prêt ({detail})"
+            config.set("backend", "active", value="ollama")
+            self._connect_status.setText(f"Modèle local prêt et actif : {detail}")
+            if self._cmb_model.findData(detail) < 0:
+                self._cmb_model.addItem(detail, detail)
+            self.refresh_state()
+            self.accounts_changed.emit()
+        else:
+            self._connect_status.setText(f"Erreur téléchargement Ollama : {detail}")
+            self.error_occurred.emit(detail)
+
     def _check_auth_async(self) -> None:
         if not is_cli_installed(self._bname):
             return
 
         def _bg() -> None:
             ok, detail = verify_cli_connection(self._bname, force_refresh=False)
-
-            def _done() -> None:
-                self._verified_detail = detail if ok else ""
-                self.refresh_state()
-
-            dispatch_to_main(_done)
+            self._sig_auth_verified.emit(ok, detail, False)
 
         threading.Thread(target=_bg, daemon=True).start()
+
+    def _apply_auth_result(self, ok: bool, detail: str, user_triggered: bool) -> None:
+        self._connect_spinner.stop()
+        self._btn_cli_login.setEnabled(True)
+        self._btn_validate.setEnabled(True)
+        if ok:
+            self._verified_detail = detail
+            if user_triggered:
+                config.set("backend", "active", value=self._bname)
+                config.set("backend", "active_account", value="")
+                self._connect_status.setText(f"{t('ai.cli_login_done')} ({detail})")
+                self.accounts_changed.emit()
+        else:
+            if user_triggered:
+                self._verified_detail = detail
+                self._connect_status.setText(detail or t("ai.cli_no_creds"))
+            else:
+                self._verified_detail = detail if detail else ""
+        self.refresh_state()
 
     def _sync_effort_support(self, model_id: str) -> None:
         sup = model_supports_effort(self._bname, model_id)
@@ -1164,19 +1429,18 @@ class InlineAIProviderCard(QFrame):
 
         def _verify() -> None:
             ok, sup, msg = verify_model_selection(self._bname, m)
-
-            def _done() -> None:
-                self._lbl_effort_title.setVisible(sup)
-                self._cmb_effort.setVisible(sup)
-                self._cmb_effort.setEnabled(sup)
-                self._lbl_model_check.setText(msg if not ok else ("Modèle vérifié (effort actif)" if sup else "Modèle vérifié (effort fixe)"))
-                self.accounts_changed.emit()
-                if not ok:
-                    self.error_occurred.emit(msg)
-
-            dispatch_to_main(_done)
+            self._sig_model_verified.emit(ok, sup, msg)
 
         threading.Thread(target=_verify, daemon=True).start()
+
+    def _apply_model_verified(self, ok: bool, sup: bool, msg: str) -> None:
+        self._lbl_effort_title.setVisible(sup)
+        self._cmb_effort.setVisible(sup)
+        self._cmb_effort.setEnabled(sup)
+        self._lbl_model_check.setText(msg if not ok else ("Modèle vérifié (effort actif)" if sup else "Modèle vérifié (effort fixe)"))
+        self.accounts_changed.emit()
+        if not ok:
+            self.error_occurred.emit(msg)
 
     def refresh_state(self) -> None:
         p = get_palette()
@@ -1219,59 +1483,32 @@ class InlineAIProviderCard(QFrame):
             self.refresh_state()
             self._connect_expanded = True
             self._connect_panel.show()
-            self._connect_status.setText(f"{self._dname} est installé ! Ouvrez la connexion CLI pour lier votre compte.")
+            if self._bname == "ollama":
+                ensure_ollama_background()
+                self._connect_status.setText("Ollama est installé ! Cliquez sur « Télécharger » pour récupérer votre LLM local.")
+            else:
+                self._connect_status.setText(f"{self._dname} est installé ! Ouvrez la connexion CLI pour lier votre compte.")
         elif proc_done:
             self._install_poll_timer.stop()
             self._install_spinner.stop()
             self._btn_install.setEnabled(True)
             self.error_occurred.emit(f"L'installation de {self._dname} s'est terminée sans binaire détecté.")
 
-    def _set_connect_locked(self, locked: bool, msg: str = "Vérification de la connexion...") -> None:
-        self._btn_cli_login.setEnabled(not locked)
-        self._btn_validate.setEnabled(not locked)
-        if locked:
-            self._connect_spinner.start(msg)
-        else:
-            self._connect_spinner.stop()
-
     def _on_open_login_clicked(self) -> None:
-        self._set_connect_locked(True, f"Ouverture de {self._dname} CLI...")
-
-        def _bg() -> None:
-            ok, err = launch_cli_login(self._bname)
-
-            def _done() -> None:
-                self._set_connect_locked(False)
-                if ok:
-                    self._connect_status.setText(t("ai.waiting_login"))
-                else:
-                    self.error_occurred.emit(f"Impossible de lancer la connexion CLI : {err}")
-
-            dispatch_to_main(_done)
-
-        threading.Thread(target=_bg, daemon=True).start()
+        """Open the CLI login terminal immediately with zero blocking spinner."""
+        ok, err = launch_cli_login(self._bname)
+        if ok:
+            self._connect_status.setText("Terminal ouvert — connectez-vous puis cliquez sur « Valider la connexion ».")
+        else:
+            self.error_occurred.emit(f"Impossible de lancer la connexion CLI : {err}")
 
     def _on_validate_clicked(self) -> None:
-        self._set_connect_locked(True, "Vérification en cours...")
-        self._connect_status.setText("Vérification de la session CLI...")
+        self._btn_cli_login.setEnabled(False)
+        self._btn_validate.setEnabled(False)
+        self._connect_spinner.start("Vérification de la session en cours...")
 
         def _bg() -> None:
             ok, detail = verify_cli_connection(self._bname, force_refresh=True)
-
-            def _done() -> None:
-                self._set_connect_locked(False)
-                if ok:
-                    self._verified_detail = detail
-                    config.set("backend", "active", value=self._bname)
-                    config.set("backend", "active_account", value="")
-                    self._connect_status.setText(f"{t('ai.cli_login_done')} ({detail})")
-                    self.refresh_state()
-                    self.accounts_changed.emit()
-                else:
-                    self._verified_detail = detail
-                    self._connect_status.setText(detail or t("ai.cli_no_creds"))
-                    self.refresh_state()
-
-            dispatch_to_main(_done)
+            self._sig_auth_verified.emit(ok, detail, True)
 
         threading.Thread(target=_bg, daemon=True).start()

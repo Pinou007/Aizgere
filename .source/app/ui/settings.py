@@ -7,7 +7,7 @@ AiVoice — Embedded Settings View (Ollama-inspired Flat Layout + Instant Auto-S
 - Raccourcis: Keycap capsules including MiniVoice headless pill (Ctrl+Alt+Space)
 - Connexion IA: InlineAIProviderCard (grayscale icons, isolated CLI login, pre-prompt & system context toggle)
 - Audio: Flat layout, Google Speech / Whisper / Windows SAPI, anti-noise filter, waveform + right round orange mic test button
-- Synthèse vocale: 5 engines (including Piper Neural AI local), Speed, Pitch & Volume sliders
+- Synthèse vocale: 3 engines (Edge Neural, Windows SAPI5, Google TTS), Speed, Pitch & Volume sliders
 - Log: Full verbose event + action logs viewer
 - Crédits: Narrative credits (Pinou007 + AI)
 """
@@ -40,6 +40,7 @@ from PyQt6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSlider,
     QSpinBox,
     QVBoxLayout,
@@ -54,7 +55,7 @@ from app.core.audio_devices import (
     resolve_output_device,
 )
 from app.core.cli_runner import list_backends
-from app.core.config import APP_VERSION, DATA_DIR, DEFAULT_WORKSPACE_BASE, config
+from app.core.config import APP_VERSION, DATA_DIR, DEFAULT_WORKSPACE_BASE, apply_startup_registration, config
 from app.core.i18n import i18n, t
 from app.core.logger import conversation_logger
 from app.core.stt import MicTester
@@ -111,12 +112,53 @@ class _LogColorHighlighter(QSyntaxHighlighter):
             self.setFormat(m.start(), m.end() - m.start(), _fmt(p["accent"], bold=True))
 
 
+class _WrappedCheckBox(QWidget):
+    """Word-wrapping checkbox row compatible with QCheckBox API (never overflows narrow panes)."""
+
+    toggled = pyqtSignal(bool)
+
+    def __init__(self, text: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setAutoFillBackground(False)
+        hl = QHBoxLayout(self)
+        hl.setContentsMargins(0, 2, 0, 2)
+        hl.setSpacing(8)
+        self._chk = QCheckBox()
+        self._chk.toggled.connect(self.toggled.emit)
+        hl.addWidget(self._chk, 0, Qt.AlignmentFlag.AlignTop)
+        self._lbl = QLabel(text)
+        self._lbl.setWordWrap(True)
+        self._lbl.setMinimumWidth(0)
+        self._lbl.setStyleSheet("background: transparent; border: none;")
+        self._lbl.setCursor(Qt.CursorShape.PointingHandCursor)
+        hl.addWidget(self._lbl, 1)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._chk.toggle()
+        super().mouseReleaseEvent(event)
+
+    def isChecked(self) -> bool:
+        return self._chk.isChecked()
+
+    def setChecked(self, checked: bool) -> None:
+        self._chk.setChecked(checked)
+
+    def setText(self, text: str) -> None:
+        self._lbl.setText(text)
+
+    def text(self) -> str:
+        return self._lbl.text()
+
+
 class SettingsView(QWidget):
-    """Embedded settings view with left navigation sidebar and instant auto-save."""
+    """Embedded settings view with responsive sidebar, adaptive form wrapping & instant auto-save."""
 
     close_requested = pyqtSignal()
     settings_changed = pyqtSignal()
     onboarding_requested = pyqtSignal()
+    _sig_update_checked = pyqtSignal(object)
+    _sig_tts_err = pyqtSignal(str)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -131,7 +173,6 @@ class SettingsView(QWidget):
         self._mic_ui_timer.setInterval(40)
         self._mic_ui_timer.timeout.connect(self._flush_mic_level)
 
-        # Debounce acrylic slider updates so dragging opacity/blur stays silky smooth
         self._acrylic_timer = QTimer(self)
         self._acrylic_timer.setSingleShot(True)
         self._acrylic_timer.setInterval(85)
@@ -140,6 +181,13 @@ class SettingsView(QWidget):
         self._nav_buttons: list[tuple[QPushButton, str, str]] = []
         self._social_buttons: list[tuple[QPushButton, str]] = []
         self._ai_cards: list[InlineAIProviderCard] = []
+        self._page_layouts: list[QVBoxLayout] = []
+        self._form_layouts: list[QFormLayout] = []
+        self._compact_mode: Optional[bool] = None
+        self._sidebar_mode: Optional[str] = None
+
+        self._sig_update_checked.connect(self._handle_update_check_result)
+        self._sig_tts_err.connect(lambda msg: self._show_error_popup(f"Erreur synthèse vocale : {msg}"))
 
         self._build_ui()
         self.load_values()
@@ -172,11 +220,13 @@ class SettingsView(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # --- Left Sidebar ---
-        sidebar = QFrame()
-        sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(238)
+        # --- Left Sidebar (responsive width) ---
+        self._sidebar = QFrame()
+        self._sidebar.setObjectName("sidebar")
+        self._sidebar.setFixedWidth(220)
+        sidebar = self._sidebar
         sb = QVBoxLayout(sidebar)
+        self._sidebar_layout = sb
         sb.setContentsMargins(14, 14, 14, 14)
         sb.setSpacing(6)
 
@@ -277,6 +327,22 @@ class SettingsView(QWidget):
     def _wrap_scroll(self, page: QWidget) -> QScrollArea:
         page.setObjectName("scroll_page")
         page.setAutoFillBackground(False)
+        page.setMinimumWidth(0)
+        for cb in page.findChildren(QComboBox):
+            cb.setMinimumWidth(0)
+            cb.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            cb.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        for le in page.findChildren(QLineEdit):
+            le.setMinimumWidth(0)
+        for sl in page.findChildren(QSlider):
+            sl.setMinimumWidth(40)
+        for pb in page.findChildren(QPushButton):
+            if pb.maximumWidth() > 200:
+                pb.setMinimumWidth(0)
+        for lbl in page.findChildren(QLabel):
+            if lbl.text() and len(lbl.text()) > 18 and lbl.pixmap().isNull():
+                lbl.setWordWrap(True)
+                lbl.setMinimumWidth(0)
         sc = QScrollArea()
         sc.setFrameShape(QFrame.Shape.NoFrame)
         sc.setWidgetResizable(True)
@@ -298,8 +364,9 @@ class SettingsView(QWidget):
         p = get_palette()
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setContentsMargins(24, 18, 24, 18)
         layout.setSpacing(18)
+        self._page_layouts.append(layout)
 
         info_card = QGroupBox(t("general.app_info"))
         ic_row = QHBoxLayout(info_card)
@@ -323,6 +390,7 @@ class SettingsView(QWidget):
         app_box = QGroupBox(t("general.appearance"))
         form = QFormLayout(app_box)
         form.setSpacing(12)
+        self._form_layouts.append(form)
 
         self._cmb_lang = QComboBox()
         for lang in i18n.available_languages():
@@ -336,18 +404,18 @@ class SettingsView(QWidget):
         self._cmb_theme.currentIndexChanged.connect(self._on_theme_changed)
         form.addRow(self._icon_label_row("palette", t("general.theme"), bold=True), self._cmb_theme)
 
-        self._chk_acrylic = QCheckBox(t("general.acrylic"))
+        self._chk_acrylic = _WrappedCheckBox(t("general.acrylic"))
         self._chk_acrylic.toggled.connect(lambda v: self._auto_save("general", "acrylic", v, retheme=True))
         form.addRow("", self._chk_acrylic)
 
-        self._chk_acrylic_topbar = QCheckBox(t("general.acrylic_topbar"))
+        self._chk_acrylic_topbar = _WrappedCheckBox(t("general.acrylic_topbar"))
         self._chk_acrylic_topbar.toggled.connect(lambda v: self._auto_save("general", "acrylic_topbar", v, retheme=True))
         form.addRow("", self._chk_acrylic_topbar)
 
         op_row = QHBoxLayout()
         self._sld_opacity = QSlider(Qt.Orientation.Horizontal)
         self._sld_opacity.setRange(0, 100)
-        self._lbl_opacity = QLabel("25%")
+        self._lbl_opacity = QLabel("80%")
         self._lbl_opacity.setStyleSheet("font-weight: 700;")
         self._sld_opacity.valueChanged.connect(lambda v: self._lbl_opacity.setText(f"{v}%"))
         self._sld_opacity.sliderReleased.connect(self._commit_acrylic_sliders)
@@ -366,16 +434,16 @@ class SettingsView(QWidget):
         bl_row.addWidget(self._lbl_blur)
         form.addRow(self._icon_label_row("sparkles", "Intensité du flou :", bold=True), bl_row)
 
-        self._chk_animations = QCheckBox(t("general.animations"))
+        self._chk_animations = _WrappedCheckBox(t("general.animations"))
         self._chk_animations.toggled.connect(lambda v: self._auto_save("general", "animations", v))
         form.addRow("", self._chk_animations)
 
-        self._chk_dyslexic = QCheckBox(t("general.open_dyslexic"))
+        self._chk_dyslexic = _WrappedCheckBox(t("general.open_dyslexic"))
         self._chk_dyslexic.toggled.connect(lambda v: self._auto_save("general", "open_dyslexic", v, retheme=True))
         form.addRow("", self._chk_dyslexic)
 
-        self._chk_startup = QCheckBox(t("general.startup"))
-        self._chk_startup.toggled.connect(lambda v: self._auto_save("general", "launch_at_startup", v))
+        self._chk_startup = _WrappedCheckBox(t("general.startup"))
+        self._chk_startup.toggled.connect(self._on_startup_toggled)
         form.addRow("", self._chk_startup)
 
         btn_onboarding = QPushButton(t("general.relaunch_onboarding"))
@@ -388,6 +456,7 @@ class SettingsView(QWidget):
         ws_box = QGroupBox("Dossier de travail et Autorisations")
         ws_form = QFormLayout(ws_box)
         ws_form.setSpacing(12)
+        self._form_layouts.append(ws_form)
 
         ws_row = QHBoxLayout()
         self._txt_base_dir = QLineEdit()
@@ -400,15 +469,15 @@ class SettingsView(QWidget):
         ws_row.addWidget(btn_browse)
         ws_form.addRow("Dossier de base :", ws_row)
 
-        self._chk_session_dir = QCheckBox("Créer un nouveau sous-dossier (date et heure) à chaque lancement")
+        self._chk_session_dir = _WrappedCheckBox("Créer un nouveau sous-dossier (date et heure) à chaque lancement")
         self._chk_session_dir.toggled.connect(lambda v: self._auto_save("workspace", "auto_create_session_dir", v))
         ws_form.addRow("", self._chk_session_dir)
 
-        self._chk_admin_mode = QCheckBox("Mode Administrateur / Auto-approbation des actions CLI")
+        self._chk_admin_mode = _WrappedCheckBox("Mode Administrateur / Auto-approbation des actions CLI")
         self._chk_admin_mode.toggled.connect(lambda v: self._auto_save("workspace", "admin_mode", v))
         ws_form.addRow("", self._chk_admin_mode)
 
-        self._chk_run_as_admin = QCheckBox("Exécuter AiVoice en tant qu'administrateur (UAC Windows)")
+        self._chk_run_as_admin = _WrappedCheckBox("Exécuter AiVoice en tant qu'administrateur (UAC Windows)")
         self._chk_run_as_admin.toggled.connect(self._on_run_as_admin_toggled)
         ws_form.addRow("", self._chk_run_as_admin)
         layout.addWidget(ws_box)
@@ -416,7 +485,7 @@ class SettingsView(QWidget):
         # Updates
         upd_box = QGroupBox(t("general.updates"))
         upd_l = QVBoxLayout(upd_box)
-        self._chk_auto_update = QCheckBox(t("general.auto_update"))
+        self._chk_auto_update = _WrappedCheckBox(t("general.auto_update"))
         self._chk_auto_update.toggled.connect(lambda v: self._auto_save("general", "auto_update", v))
         upd_l.addWidget(self._chk_auto_update)
 
@@ -433,6 +502,48 @@ class SettingsView(QWidget):
 
         layout.addStretch()
         return w
+
+    def _on_startup_toggled(self, v: bool) -> None:
+        self._auto_save("general", "launch_at_startup", v)
+        if not self._loading:
+            apply_startup_registration(bool(v))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        w = self.width()
+        mode = "rail" if w < 560 else ("compact" if w < 740 else "full")
+        compact = w < 740
+        if mode == self._sidebar_mode:
+            return
+        self._sidebar_mode = mode
+        self._compact_mode = compact
+        p = get_palette()
+
+        if hasattr(self, "_sidebar"):
+            is_rail = mode == "rail"
+            self._sidebar.setFixedWidth(58 if is_rail else (176 if mode == "compact" else 220))
+            if hasattr(self, "_sidebar_layout"):
+                self._sidebar_layout.setContentsMargins(6 if is_rail else 14, 14, 6 if is_rail else 14, 14)
+            if hasattr(self, "_nav_title"):
+                self._nav_title.setVisible(not is_rail)
+            if hasattr(self, "_footer_info"):
+                self._footer_info.setVisible(not is_rail)
+            for sbtn, _ in self._social_buttons:
+                sbtn.setVisible(not is_rail)
+            for btn, icon_name, key in self._nav_buttons:
+                btn.setText("" if is_rail else t(key))
+                btn.setToolTip(t(key))
+                btn.setIcon(svg_icon(icon_name, p["accent"] if btn.isChecked() else p["text"], 16))
+            if hasattr(self, "_btn_support"):
+                self._btn_support.setText("" if is_rail else t("footer.support"))
+                self._btn_support.setToolTip(t("footer.support"))
+
+        wrap = QFormLayout.RowWrapPolicy.WrapAllRows if compact else QFormLayout.RowWrapPolicy.WrapLongRows
+        for f in self._form_layouts:
+            f.setRowWrapPolicy(wrap)
+        margins = (10, 12, 10, 12) if mode == "rail" else ((14, 14, 14, 14) if compact else (24, 18, 24, 18))
+        for pl in self._page_layouts:
+            pl.setContentsMargins(*margins)
 
     def _on_run_as_admin_toggled(self, v: bool) -> None:
         self._auto_save("general", "run_as_admin", v)
@@ -511,32 +622,32 @@ class SettingsView(QWidget):
             self.refresh_labels()
         self.settings_changed.emit()
 
+    def _handle_update_check_result(self, info) -> None:
+        self._btn_check_update.setEnabled(True)
+        if info.error:
+            self._lbl_update_status.setText(t("general.update_error"))
+            return
+        if info.available:
+            if (
+                QMessageBox.question(
+                    self, t("general.updates"), t("general.update_available", version=info.latest_version)
+                )
+                == QMessageBox.StandardButton.Yes
+            ):
+                self._download_update(info.download_url)
+        else:
+            self._lbl_update_status.setText(t("general.update_up_to_date", version=info.current_version))
+
     def _on_check_updates(self) -> None:
         self._btn_check_update.setEnabled(False)
         conversation_logger.log_event("UPDATE", "Manual update check started")
         loop = asyncio.new_event_loop()
 
-        def _done(info) -> None:
-            self._btn_check_update.setEnabled(True)
-            if info.error:
-                self._lbl_update_status.setText(t("general.update_error"))
-                return
-            if info.available:
-                if (
-                    QMessageBox.question(
-                        self, t("general.updates"), t("general.update_available", version=info.latest_version)
-                    )
-                    == QMessageBox.StandardButton.Yes
-                ):
-                    self._download_update(info.download_url)
-            else:
-                self._lbl_update_status.setText(t("general.update_up_to_date", version=info.current_version))
-
         def _bg() -> None:
             asyncio.set_event_loop(loop)
             res = loop.run_until_complete(check_for_updates())
             loop.close()
-            dispatch_to_main(lambda: _done(res))
+            self._sig_update_checked.emit(res)
 
         threading.Thread(target=_bg, daemon=True).start()
 
@@ -561,8 +672,9 @@ class SettingsView(QWidget):
     def _build_shortcuts_page(self) -> QWidget:
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setContentsMargins(24, 18, 24, 18)
         layout.setSpacing(14)
+        self._page_layouts.append(layout)
 
         desc = QLabel(t("shortcuts.desc"))
         desc.setObjectName("muted")
@@ -572,6 +684,7 @@ class SettingsView(QWidget):
         box = QGroupBox(t("settings.tab.shortcuts"))
         form = QFormLayout(box)
         form.setSpacing(12)
+        self._form_layouts.append(form)
 
         shortcut_defs = [
             ("combo", "shortcuts.voice_input", "²+f1"),
@@ -591,7 +704,7 @@ class SettingsView(QWidget):
             self._shortcut_widgets[cfg_key] = kw
             form.addRow(t(label_key), kw)
 
-        self._chk_ptt = QCheckBox(t("shortcuts.push_to_talk"))
+        self._chk_ptt = _WrappedCheckBox(t("shortcuts.push_to_talk"))
         self._chk_ptt.toggled.connect(lambda v: self._auto_save("hotkey", "push_to_talk", v))
         form.addRow("", self._chk_ptt)
 
@@ -607,12 +720,14 @@ class SettingsView(QWidget):
         p = get_palette()
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setContentsMargins(24, 18, 24, 18)
         layout.setSpacing(14)
+        self._page_layouts.append(layout)
 
         top_box = QGroupBox(t("ai.providers"))
         top_form = QFormLayout(top_box)
         top_form.setSpacing(10)
+        self._form_layouts.append(top_form)
         self._cmb_backend = QComboBox()
         for backend in list_backends(visible_only=True):
             self._cmb_backend.addItem(backend.info.display_name, backend.info.name)
@@ -621,7 +736,7 @@ class SettingsView(QWidget):
         )
         top_form.addRow(t("ai.active_backend"), self._cmb_backend)
 
-        self._chk_enrich_ctx = QCheckBox(t("ai.enrich_context"))
+        self._chk_enrich_ctx = _WrappedCheckBox(t("ai.enrich_context"))
         self._chk_enrich_ctx.toggled.connect(lambda v: self._auto_save("prompt", "enrich_system_context", v))
         top_form.addRow("", self._chk_enrich_ctx)
         layout.addWidget(top_box)
@@ -667,12 +782,14 @@ class SettingsView(QWidget):
     def _build_audio_page(self) -> QWidget:
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setContentsMargins(24, 18, 24, 18)
         layout.setSpacing(18)
+        self._page_layouts.append(layout)
 
         box = QGroupBox(t("settings.tab.audio"))
         form = QFormLayout(box)
         form.setSpacing(12)
+        self._form_layouts.append(form)
 
         self._cmb_stt_engine = QComboBox()
         self._cmb_stt_engine.addItem(t("audio.engine.google"), "google")
@@ -721,15 +838,15 @@ class SettingsView(QWidget):
         gate_row.addWidget(self._lbl_gate_val)
         form.addRow(self._icon_label_row("sliders", "Seuil de détection voix (Gate) :"), gate_row)
 
-        self._chk_auto_send = QCheckBox("Envoyer automatiquement après la dictée vocale")
+        self._chk_auto_send = _WrappedCheckBox("Envoyer automatiquement après la dictée vocale")
         self._chk_auto_send.toggled.connect(lambda v: self._auto_save("stt", "auto_send_after_speech", v))
         form.addRow("", self._chk_auto_send)
 
-        self._chk_noise_red = QCheckBox(t("audio.noise_reduction"))
+        self._chk_noise_red = _WrappedCheckBox(t("audio.noise_reduction"))
         self._chk_noise_red.toggled.connect(lambda v: self._auto_save("stt", "noise_reduction", v))
         form.addRow("", self._chk_noise_red)
 
-        self._chk_sound_cues = QCheckBox(t("audio.sound_effects"))
+        self._chk_sound_cues = _WrappedCheckBox(t("audio.sound_effects"))
         self._chk_sound_cues.toggled.connect(lambda v: self._auto_save("tts", "sound_effects", v))
         form.addRow(self._icon_label_row("sound", ""), self._chk_sound_cues)
         layout.addWidget(box)
@@ -852,27 +969,25 @@ class SettingsView(QWidget):
                 self._lbl_mic_live_text.setText(f"« {self._mic_transcript_pending} »")
 
     # ------------------------------------------------------------------
-    # Page 5: Synthèse vocale (5 engines incl. Piper Neural AI Local)
+    # Page 5: Synthèse vocale (Edge Neural, Windows SAPI5, Google TTS)
     # ------------------------------------------------------------------
 
     def _build_tts_page(self) -> QWidget:
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setContentsMargins(24, 18, 24, 18)
         layout.setSpacing(14)
+        self._page_layouts.append(layout)
 
         box = QGroupBox(t("settings.tab.tts"))
         form = QFormLayout(box)
         form.setSpacing(12)
+        self._form_layouts.append(form)
 
         self._cmb_tts_engine = QComboBox()
-        self._cmb_tts_engine.addItem("Kokoro ONNX — Voix humaine IA (Local)", "kokoro")
-        self._cmb_tts_engine.addItem("Microsoft Edge Neural (Voix HD)", "edge")
-        self._cmb_tts_engine.addItem("Piper Neural AI (Local hors ligne)", "piper")
-        self._cmb_tts_engine.addItem("Microsoft Windows SAPI5 (Hors ligne)", "sapi")
-        if sys.platform == "win32":
-            self._cmb_tts_engine.addItem("Windows System.Speech (Natif)", "windows_onecore")
-        self._cmb_tts_engine.addItem("Google TTS (En ligne)", "google")
+        self._cmb_tts_engine.addItem("Microsoft Edge Neural (Voix naturelle classique)", "edge")
+        self._cmb_tts_engine.addItem("Windows SAPI5 (Hors ligne natif)", "sapi")
+        self._cmb_tts_engine.addItem("Google TTS (En ligne multilingue)", "google")
         self._cmb_tts_engine.currentIndexChanged.connect(self._on_tts_engine_changed)
         form.addRow(self._icon_label_row("cpu", t("tts.engine")), self._cmb_tts_engine)
 
@@ -980,7 +1095,7 @@ class SettingsView(QWidget):
             finally:
                 loop.close()
             if err:
-                dispatch_to_main(lambda: self._show_error_popup(f"Erreur synthèse vocale : {err}"))
+                self._sig_tts_err.emit(err)
 
         threading.Thread(target=_bg, daemon=True).start()
 
@@ -992,16 +1107,17 @@ class SettingsView(QWidget):
         p = get_palette()
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setContentsMargins(24, 18, 24, 18)
         layout.setSpacing(12)
+        self._page_layouts.append(layout)
 
-        self._chk_log_enabled = QCheckBox(t("log.enabled"))
+        self._chk_log_enabled = _WrappedCheckBox(t("log.enabled"))
         self._chk_log_enabled.toggled.connect(lambda v: self._auto_save("logging", "enabled", v))
         layout.addWidget(self._chk_log_enabled)
 
         btn_row = QHBoxLayout()
         self._cmb_log_file = QComboBox()
-        self._cmb_log_file.setMinimumWidth(240)
+        self._cmb_log_file.setMinimumWidth(120)
         self._cmb_log_file.currentIndexChanged.connect(self._refresh_logs_view)
         btn_row.addWidget(self._cmb_log_file, 1)
 
@@ -1071,20 +1187,21 @@ class SettingsView(QWidget):
     _UPDATED_CREDITS_TEXT = (
         "AiVoice v1.6 — Développé par Pinou007 avec l'assistance de l'IA.\n\n"
         "Architecture modulaire 100% portable (AiVoiceData/) :\n"
-        "• Interface & Design : Python 3 + PyQt6, style sobre inspiré d'Ollama, chat transparent sans cadre & Acrylique Windows natif\n"
+        "• Interface & Design : Python 3 + PyQt6, chat transparent sans cadre, HUD Mini-Mic flottant & Acrylique Windows natif\n"
         "• Thèmes : Auto, Clair, Sombre, OLED, Nord, Minuit, Sépia, Ardoise, Forêt, Aurore, Océan & Ivoire\n"
         "• Polices & Icônes : Plus Jakarta Sans, OpenDyslexic, Boxicons (MIT) & Lobe Icons (fournisseurs IA)\n"
         "• Reconnaissance vocale (STT) : Google Speech Recognition, Vosk Neural Streaming (local), faster-whisper (local) & Windows Speech\n"
-        "• Synthèse vocale (TTS) : Kokoro ONNX (voix humaine IA locale), Piper Neural AI, Microsoft Edge Neural, Windows SAPI5, System.Speech & Google TTS\n"
-        "• Backends IA (Compte unique natif) : Google Antigravity CLI (agy) & Anthropic Claude CLI (claude)\n"
+        "• Synthèse vocale (TTS) : Microsoft Edge Neural, Windows SAPI5 (hors ligne) & Google TTS\n"
+        "• Backends IA : Google Antigravity CLI (agy), Anthropic Claude CLI (claude) & LLM Local ~8 Go RAM via Ollama (qwen2.5:7b / llama3.1:8b / qwen3:8b)\n"
         "• Raccourcis globaux : Capture multi-périphériques (clavier dont ²+F1..F6 & boutons souris)"
     )
 
     def _build_credits_page(self) -> QWidget:
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setContentsMargins(24, 18, 24, 18)
         layout.setSpacing(14)
+        self._page_layouts.append(layout)
 
         self._credits_title = QLabel(t("credits.title"))
         self._credits_title.setObjectName("section_title")
@@ -1097,7 +1214,7 @@ class SettingsView(QWidget):
         self._credits_body = QLabel(self._UPDATED_CREDITS_TEXT)
         self._credits_body.setWordWrap(True)
         self._credits_body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._credits_body.setStyleSheet("line-height: 1.55;")
+        self._credits_body.setStyleSheet("line-height: 1.55; background: transparent; border: none;")
         cl.addWidget(self._credits_body)
         layout.addWidget(card)
         layout.addStretch()
@@ -1118,7 +1235,7 @@ class SettingsView(QWidget):
                 self._cmb_theme.setCurrentIndex(idx)
             self._chk_acrylic.setChecked(bool(config.get("general", "acrylic", default=True)))
             self._chk_acrylic_topbar.setChecked(bool(config.get("general", "acrylic_topbar", default=True)))
-            op = max(0, min(100, int(config.get("general", "acrylic_opacity", default=25))))
+            op = max(0, min(100, int(config.get("general", "acrylic_opacity", default=80))))
             self._sld_opacity.setValue(op)
             self._lbl_opacity.setText(f"{op}%")
             bl = int(config.get("general", "acrylic_blur", default=65))
@@ -1127,7 +1244,7 @@ class SettingsView(QWidget):
 
             self._chk_animations.setChecked(bool(config.get("general", "animations", default=True)))
             self._chk_dyslexic.setChecked(bool(config.get("general", "open_dyslexic", default=False)))
-            self._chk_startup.setChecked(bool(config.get("general", "launch_at_startup", default=False)))
+            self._chk_startup.setChecked(bool(config.get("general", "launch_at_startup", default=True)))
             self._chk_auto_update.setChecked(bool(config.get("general", "auto_update", default=True)))
 
             self._txt_base_dir.setText(str(config.get("workspace", "base_dir", default=str(DEFAULT_WORKSPACE_BASE))))
@@ -1191,15 +1308,18 @@ class SettingsView(QWidget):
 
     def refresh_labels(self) -> None:
         p = get_palette()
+        is_rail = self._sidebar_mode == "rail"
         self._btn_back.setIcon(svg_icon("arrow-back", p["text"], 17))
         self._btn_back.setToolTip(f"{t('settings.close')} (Esc)")
         self._nav_title.setText(t("settings.title"))
         for btn, icon_name, key in self._nav_buttons:
-            btn.setText(t(key))
+            btn.setText("" if is_rail else t(key))
+            btn.setToolTip(t(key))
             btn.setIcon(svg_icon(icon_name, p["accent"] if btn.isChecked() else p["text"], 16))
         for sbtn, key in self._social_buttons:
             sbtn.setIcon(svg_icon(key, p["text"], 15))
-        self._btn_support.setText(t("footer.support"))
+        self._btn_support.setText("" if is_rail else t("footer.support"))
+        self._btn_support.setToolTip(t("footer.support"))
         self._btn_support.setIcon(svg_icon("heart", p["accent"], 15))
         self._footer_info.setText(f"<b>{t('app.name')}</b>  •  {t('app.version_label', version=APP_VERSION)}")
         self._credits_title.setText(t("credits.title"))

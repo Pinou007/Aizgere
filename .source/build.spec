@@ -30,9 +30,6 @@ extra_hidden = [
     'sounddevice',
     'soundfile',
     'edge_tts',
-    'kokoro_onnx',
-    'onnxruntime',
-    'piper',
     'vosk',
     'speech_recognition',
     'pyttsx3',
@@ -50,7 +47,7 @@ extra_hidden = [
     'numpy',
 ]
 
-for pkg in ('kokoro_onnx', 'espeakng_loader', 'phonemizer', 'vosk', 'piper'):
+for pkg in ('vosk',):
     try:
         d, b, h = collect_all(pkg)
         extra_datas += d
@@ -91,7 +88,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=str(ASSETS / 'icon_taskbar.ico') if (ASSETS / 'icon_taskbar.ico').exists() else (str(ASSETS / 'icon.ico') if (ASSETS / 'icon.ico').exists() else None),
+    icon=str(ASSETS / 'icon.ico') if (ASSETS / 'icon.ico').exists() else (str(ASSETS / 'icon_taskbar.ico') if (ASSETS / 'icon_taskbar.ico').exists() else None),
 )
 
 coll = COLLECT(

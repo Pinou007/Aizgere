@@ -76,7 +76,9 @@ def test_themes_acrylic_opacity_0_min_and_25_default():
     from app.core.config import DEFAULT_CONFIG, config
     from app.ui.theme import build_stylesheet, get_palette
 
-    assert DEFAULT_CONFIG["general"]["acrylic_opacity"] == 25
+    assert DEFAULT_CONFIG["general"]["acrylic_opacity"] == 80
+    assert DEFAULT_CONFIG["general"]["acrylic_blur"] == 65
+    assert DEFAULT_CONFIG["general"]["launch_at_startup"] is True
     config.set("general", "theme", value="dark")
     config.set("general", "acrylic", value=True)
     config.set("general", "acrylic_opacity", value=0)
@@ -104,9 +106,9 @@ def test_visible_backends_single_account_and_effort_conflict_fix():
     )
     from app.core.cli_runner import list_backends
 
-    assert VISIBLE_BACKENDS == ("antigravity", "claude")
+    assert VISIBLE_BACKENDS == ("antigravity", "claude", "ollama")
     vis_names = [b.info.name for b in list_backends(visible_only=True)]
-    assert vis_names == ["antigravity", "claude"]
+    assert vis_names == ["antigravity", "claude", "ollama"]
 
     assert model_has_baked_effort("gemini-3.8-flash-high") is True
     assert model_has_baked_effort("gemini-4-hydrogen-medium") is True
@@ -168,7 +170,9 @@ def test_audio_devices_resampling_stt_gate_tts_and_watchdog():
 
     speech = clean_markdown_for_speech("[[speak]]Ouvert.[[/speak]] [[nospeak]]`calc`[[/nospeak]]")
     assert speech == "Ouvert."
-    assert any(vid == "ff_siwis" for vid, _ in list_voices_for_engine("kokoro"))
+    assert any("fr" in vid.lower() for vid, _ in list_voices_for_engine("edge"))
+    assert len(list_voices_for_engine("google")) >= 1
+    assert len(list_voices_for_engine("sapi")) >= 1
 
     with tempfile.TemporaryDirectory() as td:
         marker = Path(td) / "crash_recovery.json"
@@ -239,7 +243,7 @@ def test_ui_v8_visual_no_flicker_transparent_chat_and_defaults(qtbot):
     win.show_settings()
     qtbot.wait(220)
     sv = win._ensure_settings_view()
-    assert len(sv._ai_cards) == 2
+    assert len(sv._ai_cards) == 3
     assert sv._sld_opacity.minimum() == 0
     assert sv._cmb_mic.itemData(0) == "" and "défaut" in sv._cmb_mic.itemText(0).lower()
     assert sv._cmb_speaker.itemData(0) == "" and "défaut" in sv._cmb_speaker.itemText(0).lower()
@@ -263,6 +267,6 @@ def test_ui_v8_visual_no_flicker_transparent_chat_and_defaults(qtbot):
 
     config.set("general", "theme", value="auto")
     config.set("general", "acrylic", value=True)
-    config.set("general", "acrylic_opacity", value=25)
+    config.set("general", "acrylic_opacity", value=80)
     config.set("general", "first_run_completed", value=False)
     apply_theme()

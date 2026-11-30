@@ -1,142 +1,98 @@
-<div align="center">
-  <img src=".source/assets/logo.svg" alt="AiVoice Logo" width="110" height="110" />
-  <h1>AiVoice v1.6.0</h1>
-  <p>
-    <strong>Assistant vocal IA sobre, rapide, transparent et portable (Windows &amp; Linux)</strong><br />
-    Interface épurée inspirée d'Ollama (chat transparent sur Acrylique Windows natif, 12 thèmes, accent Orange <code>#F97316</code>),<br />
-    23 langues auto-détectées, reconnaissance &amp; synthèse vocale locale/cloud avec rééchantillonnage automatique,<br />
-    et contrôle réel de votre PC via <strong>Google Antigravity (<code>agy</code>)</strong> et <strong>Claude Code (<code>claude</code>)</strong>.
-  </p>
-</div>
+# AiVoice v1.6.0
+
+Assistant vocal IA bureau léger, rapide et 100 % portable pour Windows (et Linux), doté d'une interface PyQt6 moderne à transparence Acrylique native, d'un HUD flottant click-through (**MiniVoicePill**), et d'une intégration multi-fournisseurs avec support des LLM locaux ~8 Go RAM via Ollama.
 
 ---
 
 ## Fonctionnalités principales
 
-### Interface & Design Acrylique
-- **Chat transparent sans cadre** : Aucune boîte ni contour agressif sur les messages utilisateur ou IA — le verre **Acrylique Windows 11/10** reste visible sur toute la fenêtre.
-- **Acrylique & Flou réglables (`0 %` – `100 %`)** : Opacité par défaut à **25 %** avec curseur de flou progressif (verre clair sans flou via opacité DWM, Mica, Mica Alt et Acrylic complet).
-- **12 thèmes légers intégrés** : `Auto`, `Clair`, `Sombre`, `OLED`, `Nord`, `Bleu Nuit`, `Sépia`, `Ardoise`, `Forêt`, `Aurore`, `Océan` et `Ivoire`.
-- **Barre de dossier discrète** : Affiche le dossier de session actif en gris italique en bas à gauche avec ouverture rapide au survol sans décalage d'interface.
-- **Accessibilité & Ergonomie** : 23 langues majeures auto-détectées, police OpenDyslexic en option, barre centrale adaptative texte / onde vocale, pièces jointes d'images (glisser-déposer ou clic) et mode **Mini-Mic** (`²+F2`).
+### Interface & Design
+- **Barre vocale & texte pleine largeur (`MorphBar`)** : saisie texte fluide sur toute la largeur du tchat, dictée vocale directe avec forme d'onde en temps réel et envoi automatique ou manuel.
+- **Bulles de tchat épurées & transparentes** : affichage clair sans cadres superflus ni fonds opaques, badge vocal (`[[speak]]`) / détails techniques (`[[nospeak]]`) propres, bouton de réécoute et coloration syntaxique intégrée.
+- **HUD Mini-Mic flottant (`MiniVoicePill`)** : pilule compacte, **100 % click-through** (`WindowTransparentForInput` + `WA_TransparentForMouseEvents`), toujours au-dessus des autres fenêtres (`HWND_TOPMOST`), fond translucide léger (~30 % opacité / ~30 % flou) avec fondu automatique, transcription en direct et aperçu de la réponse IA.
+- **Acrylique Windows 11 natif** : transparence réglable (opacité **80 %** et flou **65 %** par défaut), contrôle indépendant de la barre de titre supérieure (`DWMWA_CAPTION_COLOR`), et **12 thèmes** (`Auto`, `Clair`, `Sombre`, `OLED`, `Nord`, `Minuit`, `Sépia`, `Ardoise`, `Forêt`, `Aurore`, `Océan`, `Ivoire`).
+- **Interface adaptative (Responsive)** : fenêtre redimensionnable jusqu'à `420×440`, barre latérale des paramètres repliable automatiquement en rail d'icônes sur fenêtre étroite (`< 560 px`), wrapping automatique des formulaires et cases à cocher.
+- **Accessibilité & Internationalisation** : détection automatique de la langue système parmi **23 langues**, police `Plus Jakarta Sans` et mode **OpenDyslexic**, lancement automatique au démarrage activé par défaut.
 
-### Audio, Reconnaissance Vocale (STT) & Synthèse Vocale (TTS)
-- **Périphérique Windows par défaut + Sélection matérielle** : Utilise par défaut le micro et le casque/haut-parleur Windows actifs tout en listant tous les périphériques matériels détectés.
-- **Rééchantillonnage matériel automatique** : Probing PortAudio multi-fréquences (`16 / 22.05 / 24 / 44.1 / 48 kHz`, mono/stéréo) éliminant les erreurs `Invalid sample rate (PaErrorCode -9997)` sur périphériques WASAPI, USB et Voicemeeter.
-- **4 moteurs STT** :
-  - **Google Speech** (recommandé par défaut, avec débruitage + Voice Gate)
-  - **Vosk Neural Streaming** (local rapide hors ligne)
-  - **Whisper local** (`faster-whisper`)
-  - **Windows Speech** (hors ligne)
-- **6 moteurs TTS** :
-  - **Kokoro ONNX** (voix humaine IA 100 % locale)
-  - **Microsoft Edge Neural** (voix HD multilingues)
-  - **Piper Neural AI** (local hors ligne)
-  - **Windows SAPI5** (`pyttsx3`) & **Windows System.Speech**
-  - **Google TTS**
-- **Balises vocales intelligentes** : Lecture uniquement de la partie utile entre `[[speak]]...[[/speak]]`, masquage vocal automatique des blocs techniques `[[nospeak]]...[[/nospeak]]` et des blocs de code ```` ```...``` ````.
+### Fournisseurs IA (Cloud CLI & Local ~8 Go RAM)
+- **Google Antigravity CLI (`agy`)** — profil isolé AiVoice + ouverture non-bloquante de la connexion terminal CLI.
+- **Claude Code CLI (`claude`)** — profil isolé AiVoice + connexion terminal CLI dédiée.
+- **LLM Local ~8 Go RAM (Ollama)** :
+  - Vérification / installation et démarrage en arrière-plan du daemon Ollama.
+  - Téléchargement en 1 clic des modèles recommandés ~8 Go RAM avec support natif d'appels d'outils :
+    - `qwen2.5:7b` (par défaut, ~6 Go RAM)
+    - `llama3.1:8b` (~7,5 Go RAM)
+    - `qwen3:8b` (~7,5 Go RAM)
+    - `mistral:7b` (~6 Go RAM)
+  - Exécution d'outils locaux natifs via `/api/chat` (`open_app_or_url`, `run_shell`, `list_files`, `read_text_file`, `write_text_file`) avec confinement sécurisé dans le dossier de travail.
 
-### Backends IA natifs (Compte unique) & Exécution réelle
-- **Google Antigravity (`agy`)** et **Anthropic Claude Code (`claude`)** en **mode compte unique natif** (aucune duplication de profils ni gestion manuelle de clés API).
-- **Connexion CLI en 1 clic** : Bouton *Ouvrir la connexion CLI* pour authentifier votre session une seule fois + vérification réelle via `agy models` / `claude auth status`.
-- **Actions système concrètes** : Exécution directe des outils shell (`run_command`, `PowerShell`, `Bash`), ouverture durable d'applications Windows/UWP (`calc`, `notepad`, navigateur, dossiers) et pré-prompt système personnalisable.
+### Audio, Dictée (STT) & Synthèse vocale (TTS)
+- **Reconnaissance vocale (STT)** : Google Speech Recognition, Vosk Neural Streaming (local hors ligne), faster-whisper (local), Windows Speech (SAPI5), avec filtre anti-bruit, seuil RMS (Gate) et testeur micro en direct.
+- **Synthèse vocale (TTS) fiable multi-requêtes** : 3 moteurs éprouvés compatibles en enchaînement répété :
+  - **Microsoft Edge Neural** (voix naturelles classiques en ligne)
+  - **Windows SAPI5** (voix système hors ligne)
+  - **Google TTS** (synthèse multilingue en ligne)
+- **Périphériques Windows par défaut** sélectionnables et résolus dynamiquement, avec rééchantillonnage automatique (16 kHz / 24 kHz / 48 kHz).
 
----
-
-## Raccourcis par défaut
-
-| Raccourci | Action |
-| :--- | :--- |
-| `² + F1` | Parler dans la discussion active (micro) |
-| `² + F2` | Activer le Mini-Mic flottant discret |
-| `² + F3` | Démarrer une nouvelle discussion |
-| `² + F4` | Activer la saisie texte |
-| `² + F5` | Arrêter la dictée / la lecture vocale |
-| `² + F6` | Couper / réactiver le son de l'IA |
-| `Ctrl + Alt + W` | Afficher / masquer la fenêtre |
-| `Ctrl + Alt + P` | Ouvrir les paramètres |
-| `Ctrl + L` | Réinitialiser la conversation |
-
-> Tous les raccourcis sont personnalisables (clavier **et** boutons latéraux/molette de souris) dans **Paramètres → Raccourcis**.
+### Raccourcis globaux & Portable Data
+- Raccourcis multi-périphériques configurables (clavier dont `²+F1..F6`, combinaisons `Ctrl+Alt+...` et boutons souris).
+- Toutes les données (`config.toml`, profils isolés, journaux de session et fichiers temporaires) restent stockées localement dans **`AiVoiceData/`**.
 
 ---
 
-## Installation (Développement)
-
-### Windows
-```bat
-cd .source
-setup.bat
-.venv\Scripts\python.exe main.py
-```
-
-### Linux / macOS
-```bash
-cd .source
-chmod +x setup.sh
-./setup.sh
-source .venv/bin/activate
-python main.py
-```
-
-### Tests automatisés
-```bat
-.source\.venv\Scripts\python.exe -m pytest .source\tests -v
-```
-
-> Définissez `AIVOICE_DEBUG=1` avant le lancement pour conserver la console et afficher les traces détaillées.
-
----
-
-## Compilation en exécutables (Windows &amp; Linux)
-
-### Depuis Windows
-```bat
-:: Compiler Windows (.exe) ET Linux (via WSL)
-build.bat
-
-:: Compiler uniquement Windows (.exe)
-build.bat win
-```
-
-### Depuis Linux (natif)
-```bash
-sudo apt update
-sudo apt install -y python3-venv python3-dev portaudio19-dev build-essential libxcb-cursor0
-chmod +x build_linux.sh
-./build_linux.sh
-```
-
-**Sorties compilées :**
-- Windows : `dist/windows/AiVoice/AiVoice.exe`
-- Linux : `dist/linux/AiVoice/AiVoice`
-
----
-
-## Architecture & Données portables
+## Structure du projet
 
 ```text
 VoiceAgent/
-├── build.bat                 # Script de build Windows (.exe) + Linux (WSL)
-├── build_linux.sh            # Script de build natif Linux
-├── README.md                 # Documentation du projet
-├── AiVoiceData/              # Dossier portable généré au lancement (hors Git)
-│   ├── config/config.toml    # Préférences utilisateur
-│   ├── models/               # Modèles locaux (Kokoro ONNX, Piper, Vosk, Whisper)
-│   ├── logs/                 # Journal actions.log, crash logs et sessions Markdown
-│   └── workspace/            # Dossiers de travail créés par session
-├── .documentation/
-│   └── ARCHITECTURE.md       # Schémas et architecture technique détaillée
-└── .source/
-    ├── main.py               # Point d'entrée PyQt6 (AppUserModelID, watchdog anti-crash)
-    ├── build.spec            # Configuration PyInstaller (avec hooks TTS/STT)
-    ├── requirements.txt      # Dépendances Python
-    ├── app/
-    │   ├── backends/         # Connecteurs Antigravity (agy) et Claude Code (claude)
-    │   ├── core/             # Config, i18n (23 langues), Audio/STT/TTS, Hotkey, Auth CLI
-    │   └── ui/               # Thèmes (12 palettes), Acrylique Windows, Chat transparent, Paramètres
-    ├── assets/               # Logo SVG vectoriel sans fond, icônes .ico/.png, 23 langues JSON
-    └── tests/                # Suite de tests pytest / pytest-qt
+├── README.md
+├── build.bat                  # Script de compilation PyInstaller Windows
+├── .source/
+│   ├── main.py                # Point d'entrée, Watchdog GPU/UI, tray & raccourcis
+│   ├── requirements.txt       # Dépendances Python
+│   ├── build.spec             # Spécification PyInstaller (icône vectorielle 16..256)
+│   ├── assets/                # Icônes, pictogrammes SVG, polices et 23 traductions JSON
+│   ├── app/
+│   │   ├── backends/          # Backends Antigravity, Claude, Codex & Ollama (/api/chat tools)
+│   │   ├── core/              # Config, comptes, CLI auth, STT, TTS, audio, hotkeys, logger, updater
+│   │   └── ui/                # Theme/Acrylic DWM, VoicePopup, MiniVoicePill HUD, Onboarding, Settings
+│   └── tests/                 # Suite de tests pytest / pytest-qt + vérification visuelle
+└── AiVoiceData/               # Données portables locales (config, logs, sessions)
 ```
 
-Consultez [`.documentation/ARCHITECTURE.md`](.documentation/ARCHITECTURE.md) pour plus de détails techniques.
+---
+
+## Installation & Lancement (Développement)
+
+```powershell
+# 1. Créer et activer l'environnement virtuel
+python -m venv .source\.venv
+.\.source\.venv\Scripts\Activate.ps1
+
+# 2. Installer les dépendances
+pip install -r .source\requirements.txt
+
+# 3. Lancer AiVoice
+.\.source\.venv\Scripts\python.exe .source\main.py
+```
+
+---
+
+## Tests & Vérification
+
+```powershell
+.\.source\.venv\Scripts\python.exe -m pytest .source\tests -v
+```
+
+---
+
+## Compilation (Exécutable portable)
+
+```powershell
+.\build.bat
+```
+
+---
+
+## Crédits
+Développé par **Pinou007** avec l'assistance de l'IA.
+Utilise PyQt6, Plus Jakarta Sans, OpenDyslexic, Boxicons, Edge TTS, Google TTS, Windows SAPI5, faster-whisper, Vosk, SpeechRecognition et Ollama.

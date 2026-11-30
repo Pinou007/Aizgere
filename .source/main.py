@@ -140,7 +140,10 @@ def main() -> int:
     global _CLEAN_EXIT
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
-    from app.core.config import APP_NAME, APP_VERSION, config
+    from app.core.config import APP_NAME, APP_VERSION, apply_startup_registration, config
+
+    if config.get("general", "launch_at_startup", default=True):
+        apply_startup_registration(True)
 
     # Optional UAC elevation on Windows if enabled in settings
     if (
@@ -160,7 +163,7 @@ def main() -> int:
 
     if sys.platform == "win32":
         try:
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Pinou007.AiVoice.Desktop.1.5")
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Pinou007.AiVoice.Desktop.1.6")
         except Exception:
             pass
 
@@ -198,6 +201,7 @@ def main() -> int:
 
     from app.ui.tray import TrayManager
     from app.ui.popup import VoicePopup
+    from app.ui.widgets import dispatch_to_main
     from app.core.hotkey import HotkeyManager
 
     tray = TrayManager()
@@ -246,7 +250,7 @@ def main() -> int:
             asyncio.set_event_loop(loop)
             res = loop.run_until_complete(check_for_updates())
             loop.close()
-            QTimer.singleShot(0, lambda: _done(res))
+            dispatch_to_main(lambda: _done(res))
 
         threading.Thread(target=_bg, daemon=True).start()
 
@@ -270,15 +274,15 @@ def main() -> int:
     popup.status_changed.connect(tray.set_status)
 
     hotkey_mgr = HotkeyManager()
-    hotkey_mgr.register_action("voice_input", lambda: QTimer.singleShot(0, popup.trigger_voice))
-    hotkey_mgr.register_action("mini_voice", lambda: QTimer.singleShot(0, popup.trigger_mini_voice))
-    hotkey_mgr.register_action("new_chat", lambda: QTimer.singleShot(0, popup.new_chat))
-    hotkey_mgr.register_action("text_input", lambda: QTimer.singleShot(0, popup.focus_text_input))
-    hotkey_mgr.register_action("stop_speaking", lambda: QTimer.singleShot(0, popup.stop_speaking))
-    hotkey_mgr.register_action("mute_ai", lambda: QTimer.singleShot(0, popup.toggle_mute))
-    hotkey_mgr.register_action("toggle_window", lambda: QTimer.singleShot(0, popup.toggle_visibility))
-    hotkey_mgr.register_action("open_settings", lambda: QTimer.singleShot(0, show_settings_in_window))
-    hotkey_mgr.register_action("clear_history", lambda: QTimer.singleShot(0, popup.new_chat))
+    hotkey_mgr.register_action("voice_input", lambda: dispatch_to_main(popup.trigger_voice))
+    hotkey_mgr.register_action("mini_voice", lambda: dispatch_to_main(popup.trigger_mini_voice))
+    hotkey_mgr.register_action("new_chat", lambda: dispatch_to_main(popup.new_chat))
+    hotkey_mgr.register_action("text_input", lambda: dispatch_to_main(popup.focus_text_input))
+    hotkey_mgr.register_action("stop_speaking", lambda: dispatch_to_main(popup.stop_speaking))
+    hotkey_mgr.register_action("mute_ai", lambda: dispatch_to_main(popup.toggle_mute))
+    hotkey_mgr.register_action("toggle_window", lambda: dispatch_to_main(popup.toggle_visibility))
+    hotkey_mgr.register_action("open_settings", lambda: dispatch_to_main(show_settings_in_window))
+    hotkey_mgr.register_action("clear_history", lambda: dispatch_to_main(popup.new_chat))
     hotkey_mgr.start()
 
     popup.shortcuts_updated.connect(lambda: (hotkey_mgr.reload_shortcuts(), tray.refresh_labels()))

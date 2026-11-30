@@ -1,10 +1,9 @@
 """
-AiVoice — Single-Account CLI Discovery, Login & Model Catalog
+AiVoice — Single-Account CLI Discovery, Local 8 GB LLM (Ollama) & Model Catalog
 
-- Exposes Google Antigravity (`agy`) & Anthropic Claude (`claude`) cleanly
-- Single-account mode (uses real OS environment so Credential Manager, UWP apps,
-  browsers, and `~/.gemini` / `~/.claude` sessions work seamlessly with zero duplication)
-- Real auth checks via `agy models` and `claude auth status`
+- Exposes Google Antigravity (`agy`), Anthropic Claude (`claude`), AND Local LLM (`ollama`)
+- Auto-installs / starts Ollama locally and pulls curated ~8 GB RAM tool-calling models
+- Real auth/readiness verification via `agy models`, `claude auth status`, and Ollama `/api/tags`
 """
 
 from __future__ import annotations
@@ -14,15 +13,23 @@ import os
 import shutil
 import subprocess
 import sys
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from app.core.accounts import AccountProfile, account_manager
 from app.core.config import CLI_TOOLS_DIR, config
 from app.core.logger import conversation_logger
 
-VISIBLE_BACKENDS: tuple[str, ...] = ("antigravity", "claude")
+VISIBLE_BACKENDS: tuple[str, ...] = ("antigravity", "claude", "ollama")
+
+OLLAMA_8GB_MODELS: list[tuple[str, str]] = [
+    ("qwen2.5:7b", "Qwen 2.5 7B (~6 Go RAM, Outils PC natifs) ★"),
+    ("llama3.1:8b", "Llama 3.1 8B (~7.5 Go RAM, Outils PC natifs)"),
+    ("qwen3:8b", "Qwen 3 8B (~7.5 Go RAM, Raisonnement & Outils)"),
+    ("mistral:7b", "Mistral 7B (~6 Go RAM, Rapide local)"),
+]
 
 CLI_CANDIDATE_PATHS: dict[str, list[Path]] = {
     "antigravity": [
@@ -41,12 +48,19 @@ CLI_CANDIDATE_PATHS: dict[str, list[Path]] = {
     ],
     "ollama": [
         Path.home() / "AppData" / "Local" / "Programs" / "Ollama" / "ollama.exe",
+        Path(r"C:\Program Files\Ollama\ollama.exe"),
+        CLI_TOOLS_DIR / "ollama" / "ollama.exe",
     ],
 }
 
 CLI_INSTALL_COMMANDS: dict[str, str] = {
     "antigravity": "winget install --id Google.Antigravity -e --accept-source-agreements --accept-package-agreements",
     "claude": "npm install -g @anthropic-ai/claude-code",
+    "ollama": (
+        "winget install --id Ollama.Ollama -e --accept-source-agreements --accept-package-agreements"
+        if sys.platform == "win32"
+        else "curl -fsSL https://ollama.com/install.sh | sh"
+    ),
 }
 
 _AUTH_STATUS_CACHE: dict[str, tuple[bool, str]] = {}
@@ -78,7 +92,6 @@ def find_cli_executable(backend: str) -> Optional[str]:
 
 
 def prepare_isolated_cli_copy(backend: str) -> Optional[str]:
-    """Single-account mode: return the installed CLI path directly without 246 MB duplication."""
     return find_cli_executable(backend)
 
 
@@ -96,7 +109,6 @@ def build_isolated_env(
 
 
 def create_isolated_profile(backend: str, label: str = "") -> AccountProfile:
-    """Return or create the single default profile metadata for compatibility."""
     clean_name = (label or f"{backend.capitalize()}").strip()
     existing = account_manager.list_for_backend(backend)
     if existing:
@@ -104,8 +116,93 @@ def create_isolated_profile(backend: str, label: str = "") -> AccountProfile:
     return AccountProfile(backend=backend, name=clean_name, display_name=clean_name)
 
 
+def ensure_ollama_background() -> bool:
+    """Ensure local Ollama daemon is listening on localhost:11434 without blocking UI."""
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1.5) as resp:
+            if resp.status == 200:
+                return True
+    except Exception:
+        pass
+
+    exe = find_cli_executable("ollama")
+    if not exe:
+        return False
+    try:
+        env = dict(os.environ)
+        env["OLLAMA_FLASH_ATTENTION"] = "1"
+        kwargs: dict = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "env": env}
+        if sys.platform == "win32":
+            kwargs["creationflags"] = _no_window_flags()
+        else:
+            kwargs["start_new_session"] = True
+        subprocess.Popen([exe, "serve"], **kwargs)
+        return True
+    except Exception as e:
+        conversation_logger.log_exception("ensure_ollama_background", e)
+        return False
+
+
+def list_ollama_installed_models_sync() -> list[str]:
+    """Return locally downloaded Ollama model tags."""
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=2.0) as resp:
+            if resp.status == 200:
+                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                return [str(m.get("name", "")) for m in data.get("models", []) if m.get("name")]
+    except Exception:
+        pass
+    return []
+
+
+def pull_ollama_model_sync(
+    model_name: str,
+    progress_cb: Optional[Callable[[str], None]] = None,
+) -> tuple[bool, str]:
+    """Install Ollama daemon if needed and stream-pull the selected local (~8 GB RAM) LLM."""
+    ensure_ollama_background()
+    payload = json.dumps({"name": model_name, "stream": True}).encode("utf-8")
+    req = urllib.request.Request(
+        "http://127.0.0.1:11434/api/pull",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=1800) as resp:
+            for raw_line in resp:
+                line = raw_line.decode("utf-8", errors="ignore").strip()
+                if not line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if ev.get("error"):
+                    return (False, str(ev["error"]))
+                status = str(ev.get("status", ""))
+                total = ev.get("total") or 0
+                comp = ev.get("completed") or 0
+                if progress_cb:
+                    if total > 0:
+                        pct = int(min(100, (comp * 100) / total))
+                        progress_cb(f"{model_name} : {status} ({pct}%)")
+                    elif status:
+                        progress_cb(f"{model_name} : {status}")
+        _AUTH_STATUS_CACHE["ollama"] = (True, f"Modèle local prêt ({model_name})")
+        conversation_logger.log_event("OLLAMA", "Model pulled", model_name)
+        return (True, model_name)
+    except Exception as e:
+        conversation_logger.log_exception(f"pull_ollama_model({model_name})", e)
+        return (False, str(e))
+
+
 def launch_cli_login(backend: str) -> tuple[bool, str]:
     """Open an interactive terminal running the provider's login flow using real OS environment."""
+    if backend == "ollama":
+        ok = ensure_ollama_background()
+        return (ok, "Ollama démarré en local" if ok else "Installez Ollama d'abord.")
+
     exe = find_cli_executable(backend)
     if not exe:
         return (False, "CLI introuvable sur ce PC.")
@@ -118,10 +215,10 @@ def launch_cli_login(backend: str) -> tuple[bool, str]:
             bat_path = tools_dir / f"login_{backend}.cmd"
             if backend == "antigravity":
                 run_line = f'"{exe}"'
-                hint = "Connectez-vous a votre compte Google (/login si besoin), puis revenez dans AiVoice."
+                hint = "Connectez-vous a votre compte Google (/login si besoin), puis fermez et validez dans AiVoice."
             else:
                 run_line = f'call "{exe}" auth login' if exe.lower().endswith((".cmd", ".bat")) else f'"{exe}" auth login'
-                hint = "Terminez la connexion Claude dans votre navigateur, puis cliquez sur Verifier dans AiVoice."
+                hint = "Terminez la connexion Claude dans votre navigateur, puis validez dans AiVoice."
 
             script = (
                 "@echo off\r\n"
@@ -149,9 +246,25 @@ def launch_isolated_cli_login(backend: str, profile: Optional[AccountProfile] = 
 
 
 def verify_cli_connection(backend: str, force_refresh: bool = False) -> tuple[bool, str]:
-    """Verify real CLI authentication via `agy models` / `claude auth status`."""
+    """Verify real CLI authentication or local Ollama readiness."""
     if not force_refresh and backend in _AUTH_STATUS_CACHE:
         return _AUTH_STATUS_CACHE[backend]
+
+    if backend == "ollama":
+        installed = is_cli_installed("ollama")
+        if not installed:
+            _AUTH_STATUS_CACHE["ollama"] = (False, "Ollama non installé")
+            return _AUTH_STATUS_CACHE["ollama"]
+        ensure_ollama_background()
+        tags = list_ollama_installed_models_sync()
+        if tags:
+            chosen = str(config.get("backend", "ollama_model", default="qwen2.5:7b"))
+            detail = f"Prêt ({chosen})" if chosen in tags else f"Prêt ({tags[0]})"
+            _save_single_account("ollama", detail)
+            _AUTH_STATUS_CACHE["ollama"] = (True, detail)
+            return _AUTH_STATUS_CACHE["ollama"]
+        _AUTH_STATUS_CACHE["ollama"] = (False, "Ollama prêt — téléchargez un modèle (~8 Go RAM)")
+        return _AUTH_STATUS_CACHE["ollama"]
 
     exe = find_cli_executable(backend)
     if not exe:
@@ -171,7 +284,6 @@ def verify_cli_connection(backend: str, force_refresh: bool = False) -> tuple[bo
                 timeout=10,
                 creationflags=_no_window_flags(),
             )
-            raw = (proc.stdout or "") + "\n" + (proc.stderr or "")
             data = json.loads(proc.stdout.strip()) if proc.stdout and proc.stdout.strip().startswith("{") else {}
             if data.get("loggedIn"):
                 exp_str = str(data.get("loginExpiresAt") or "").strip()
@@ -222,7 +334,6 @@ def _save_single_account(backend: str, ident: str) -> None:
 
 
 def validate_and_finalize_profile(backend: str, profile: Optional[AccountProfile] = None) -> tuple[bool, str]:
-    """Validate single-account CLI authentication cleanly."""
     return verify_cli_connection(backend, force_refresh=True)
 
 
@@ -251,12 +362,7 @@ def start_silent_installer(backend: str) -> Optional[subprocess.Popen]:
         return None
 
 
-def ensure_ollama_background() -> None:
-    pass
-
-
 def model_has_baked_effort(model_id: str) -> bool:
-    """Return True if the model ID itself already encodes the effort level suffix (-low/-medium/-high/-xhigh)."""
     m = (model_id or "").lower()
     return any(m.endswith(f"-{s}") for s in ("low", "medium", "high", "xhigh", "max"))
 
@@ -297,6 +403,14 @@ def query_available_models_sync(backend: str, force_refresh: bool = False) -> li
                     return list(models)
             except Exception:
                 pass
+    elif backend == "ollama":
+        installed = list_ollama_installed_models_sync()
+        rec = [m for m, _ in OLLAMA_8GB_MODELS]
+        merged = list(installed)
+        for m in rec:
+            if m not in merged:
+                merged.append(m)
+        return merged
     return []
 
 
@@ -310,6 +424,11 @@ def verify_model_selection(backend: str, model_id: str) -> tuple[bool, bool, str
 
 
 def get_account_display_and_credits(backend: str) -> tuple[str, str]:
+    if backend == "ollama":
+        tags = list_ollama_installed_models_sync()
+        if tags:
+            return ("Local (~8 Go RAM)", "Local actif")
+        return ("Ollama Local", "Modèle requis") if is_cli_installed("ollama") else ("Non installé", "À installer")
     if not is_cli_installed(backend):
         return ("Non installé", "À installer")
     accs = account_manager.list_for_backend(backend)
@@ -321,6 +440,8 @@ def get_account_display_and_credits(backend: str) -> tuple[str, str]:
 
 def _pretty_model_label(backend: str, model_id: str) -> tuple[str, str]:
     low = model_id.lower()
+    if backend == "ollama":
+        return (f"Local (Ollama) • {model_id}", "")
     effort_labels = {"low": "Rapide", "medium": "Moyen", "high": "Puissant", "xhigh": "Max"}
     for suff, fr_lbl in effort_labels.items():
         if low.endswith(f"-{suff}"):
@@ -331,7 +452,7 @@ def _pretty_model_label(backend: str, model_id: str) -> tuple[str, str]:
 
 
 def list_all_account_model_choices() -> list[dict[str, str]]:
-    """Build clean single-account model entries for visible backends (`antigravity`, `claude`)."""
+    """Build clean single-account model entries for visible backends (antigravity, claude, ollama)."""
     from app.core.cli_runner import get_backend
 
     entries: list[dict[str, str]] = []
@@ -340,14 +461,16 @@ def list_all_account_model_choices() -> list[dict[str, str]]:
             backend = get_backend(bname)
         except Exception:
             continue
-        if not is_cli_installed(bname) and not account_manager.list_for_backend(bname):
-            continue
-
-        models = list(backend.info.default_models)
-        if bname == "antigravity":
-            live = query_available_models_sync("antigravity")
-            if live:
-                models = live
+        if bname == "ollama":
+            models = list_ollama_installed_models_sync() or [m for m, _ in OLLAMA_8GB_MODELS[:1]]
+        else:
+            if not is_cli_installed(bname) and not account_manager.list_for_backend(bname):
+                continue
+            models = list(backend.info.default_models)
+            if bname == "antigravity":
+                live = query_available_models_sync("antigravity")
+                if live:
+                    models = live
 
         for m in models:
             pretty, eff = _pretty_model_label(bname, m)
@@ -357,6 +480,6 @@ def list_all_account_model_choices() -> list[dict[str, str]]:
                 "account_id": "",
                 "model": m,
                 "effort": eff,
-                "usage": "Connecté",
+                "usage": "Local" if bname == "ollama" else "Connecté",
             })
     return entries

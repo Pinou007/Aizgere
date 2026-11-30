@@ -84,13 +84,13 @@ Regles strictes d'execution reelle et de reponse :
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "general": {
-        "launch_at_startup": False,
+        "launch_at_startup": True,
         "run_as_admin": False,
         "language": detect_system_language(),
         "theme": "auto",        # auto / light / dark / oled / nord / midnight / sepia / slate / forest / rose / ocean / ivory
         "acrylic": True,
         "acrylic_topbar": True,
-        "acrylic_opacity": 25,  # 25% default for crisp translucent glass
+        "acrylic_opacity": 80,  # 80% default opacity with 65% blur
         "acrylic_blur": 65,
         "animations": True,
         "open_dyslexic": False,
@@ -152,7 +152,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "claude_effort": "low",
         "codex_model": "o4-mini",
         "codex_effort": "low",
-        "ollama_model": "llama3.2:3b",
+        "ollama_model": "qwen2.5:7b",
     },
     "prompt": {
         "pre_prompt": DEFAULT_PRE_PROMPT,
@@ -252,3 +252,47 @@ class Config:
 
 
 config = Config()
+
+
+def apply_startup_registration(enabled: bool) -> None:
+    """Register or remove OS autostart entry for AiVoice (safe no-op during offscreen tests)."""
+    if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+        return
+    try:
+        if sys.platform == "win32":
+            import winreg
+
+            key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_SET_VALUE) as key:
+                if enabled:
+                    if getattr(sys, "frozen", False):
+                        cmd = f'"{Path(sys.executable).resolve()}"'
+                    else:
+                        main_py = (Path(__file__).resolve().parents[2] / "main.py").resolve()
+                        pyw = Path(sys.executable).with_name("pythonw.exe")
+                        runner = pyw if pyw.exists() else Path(sys.executable)
+                        cmd = f'"{runner}" "{main_py}"'
+                    winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, cmd)
+                else:
+                    try:
+                        winreg.DeleteValue(key, APP_NAME)
+                    except FileNotFoundError:
+                        pass
+        elif sys.platform.startswith("linux"):
+            desktop_dir = Path.home() / ".config" / "autostart"
+            desktop_file = desktop_dir / "aivoice.desktop"
+            if enabled:
+                desktop_dir.mkdir(parents=True, exist_ok=True)
+                exec_cmd = (
+                    f'"{Path(sys.executable).resolve()}"'
+                    if getattr(sys, "frozen", False)
+                    else f'"{sys.executable}" "{(Path(__file__).resolve().parents[2] / "main.py").resolve()}"'
+                )
+                desktop_file.write_text(
+                    "[Desktop Entry]\nType=Application\nName=AiVoice\nExec=" + exec_cmd + "\nX-GNOME-Autostart-enabled=true\n",
+                    encoding="utf-8",
+                )
+            elif desktop_file.exists():
+                desktop_file.unlink()
+    except Exception as exc:
+        print(f"[Startup] Warning: could not update autostart entry: {exc}")

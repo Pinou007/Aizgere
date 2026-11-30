@@ -61,7 +61,15 @@ from app.core.config import DEFAULT_WORKSPACE_BASE, config
 from app.core.i18n import t
 from app.core.logger import conversation_logger
 from app.ui.theme import apply_windows_acrylic, get_palette, svg_icon
-from app.ui.widgets import AnimatedStack, ChatBubble, MiniVoicePill, MorphBar, ToastNotification, dispatch_to_main
+from app.ui.widgets import (
+    AnimatedStack,
+    ChatBubble,
+    MiniVoicePill,
+    MorphBar,
+    ToastNotification,
+    dispatch_to_main,
+    init_main_dispatcher,
+)
 
 _BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent.parent.parent))
 ASSETS_DIR = _BASE_DIR / "assets"
@@ -389,12 +397,13 @@ class VoicePopup(QMainWindow):
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
+        init_main_dispatcher()
         self.setWindowTitle(t("app.name"))
         self.resize(
             max(640, int(config.get("ui", "popup_width", default=1020))),
             max(500, int(config.get("ui", "popup_height", default=700))),
         )
-        self.setMinimumSize(620, 480)
+        self.setMinimumSize(420, 440)
         self.setAcceptDrops(True)
         # Set WA_TranslucentBackground before show() so DWM Acrylic toggles opacity cleanly without black frames
         if sys.platform == "win32" and os.environ.get("QT_QPA_PLATFORM") != "offscreen":
@@ -567,18 +576,13 @@ class VoicePopup(QMainWindow):
         prog_row.addStretch()
         root.addLayout(prog_row)
 
-        # Centered Responsive MorphBar
-        bar_wrap = QHBoxLayout()
-        bar_wrap.addStretch(1)
+        # Full-Width Responsive MorphBar
         self._morph_bar = MorphBar()
-        self._morph_bar.setMaximumWidth(800)
-        self._morph_bar.setMinimumWidth(300)
+        self._morph_bar.setMinimumWidth(260)
         self._morph_bar.send_message.connect(self._on_send_message)
         self._morph_bar.start_voice.connect(self.trigger_voice)
         self._morph_bar.stop_voice.connect(self.stop_speaking)
-        bar_wrap.addWidget(self._morph_bar, 8)
-        bar_wrap.addStretch(1)
-        root.addLayout(bar_wrap)
+        root.addWidget(self._morph_bar)
 
         self._hero_bottom_spacer = QWidget()
         self._hero_bottom_spacer.setStyleSheet("background: transparent;")
@@ -599,8 +603,8 @@ class VoicePopup(QMainWindow):
         model_row.setSpacing(8)
 
         self._cmb_quick_model = QComboBox()
-        self._cmb_quick_model.setMinimumWidth(270)
-        self._cmb_quick_model.setMaximumWidth(360)
+        self._cmb_quick_model.setMinimumWidth(200)
+        self._cmb_quick_model.setMaximumWidth(340)
         self._cmb_quick_model.setFixedHeight(28)
         self._cmb_quick_model.setStyleSheet("font-size: 12px; padding: 2px 26px 2px 8px;")
         self._cmb_quick_model.currentIndexChanged.connect(self._on_quick_model_changed)
@@ -791,13 +795,13 @@ class VoicePopup(QMainWindow):
             and bool(config.get("general", "acrylic", default=True))
             and resolve_theme_name() != "oled"
         )
-        opacity_pct = max(0, min(100, int(config.get("general", "acrylic_opacity", default=25))))
+        opacity_pct = max(0, min(100, int(config.get("general", "acrylic_opacity", default=80))))
         blur_pct = max(0, min(100, int(config.get("general", "acrylic_blur", default=65))))
         p = get_palette()
         h = p["bg_solid"].lstrip("#")
         r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
         if acrylic_on and opacity_pct < 100 and blur_pct >= 15:
-            alpha = max(1, int(opacity_pct * 1.85))
+            alpha = min(254, max(1, int(opacity_pct * 1.95)))
         else:
             alpha = 255
         painter = QPainter(self)
@@ -986,6 +990,8 @@ class VoicePopup(QMainWindow):
 
     def _on_partial_transcript(self, text: str) -> None:
         self._morph_bar.set_live_preview(text)
+        if self._headless_mode and not self.isVisible():
+            self._mini_pill.set_transcript(text)
 
     def _on_transcript_to_input(self, text: str) -> None:
         self._morph_bar.set_live_preview("")
@@ -993,6 +999,8 @@ class VoicePopup(QMainWindow):
 
     def _on_transcript(self, text: str) -> None:
         self._morph_bar.set_live_preview("")
+        if self._headless_mode and not self.isVisible():
+            self._mini_pill.set_transcript(text)
         self._add_bubble(t("main.user_label"), text, is_user=True)
         conversation_logger.log("USER", text)
         self._current_bubble = self._add_bubble(t("main.ai_label"), "...", is_user=False)
@@ -1003,13 +1011,18 @@ class VoicePopup(QMainWindow):
         cur = self._current_bubble.text()
         if cur == "...":
             cur = ""
-        self._current_bubble.set_text(cur + chunk)
+        updated = cur + chunk
+        self._current_bubble.set_text(updated)
+        if self._headless_mode and not self.isVisible():
+            self._mini_pill.set_ai_text(updated)
 
     def _on_response_complete(self, full_text: str) -> None:
         if self._current_bubble is not None and full_text:
             self._current_bubble.set_text(full_text)
         if full_text:
             conversation_logger.log("ASSISTANT", full_text)
+            if self._headless_mode and not self.isVisible():
+                self._mini_pill.set_ai_text(full_text)
 
     def _on_error(self, msg: str) -> None:
         if self._headless_mode:
@@ -1029,13 +1042,15 @@ class VoicePopup(QMainWindow):
             self._mini_pill.set_state(status)
         if status in ("idle", "muted", "error"):
             self._current_bubble = None
-            if not self.isVisible():
+            if not self.isVisible() and self._headless_mode:
                 self._mini_pill.set_state(status)
             self._headless_mode = False
         self.status_changed.emit(status)
 
     def _on_audio_level(self, level: float) -> None:
         self._morph_bar.push_audio_level(level)
+        if self._headless_mode and not self.isVisible():
+            self._mini_pill.push_level(level)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         event.ignore()

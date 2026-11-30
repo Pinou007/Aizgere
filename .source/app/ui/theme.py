@@ -112,7 +112,7 @@ def _rgba_from_hex(hex_color: str, opacity_pct: int, floor: float = 0.01) -> str
 
 def get_palette() -> dict[str, str]:
     name = resolve_theme_name()
-    opacity_pct = max(0, min(100, int(config.get("general", "acrylic_opacity", default=25))))
+    opacity_pct = max(0, min(100, int(config.get("general", "acrylic_opacity", default=80))))
     acrylic = bool(config.get("general", "acrylic", default=True)) and name != "oled" and opacity_pct < 100
 
     raw = {
@@ -352,7 +352,8 @@ def apply_windows_acrylic(window: QWidget) -> None:
         return
 
     acrylic_on = bool(config.get("general", "acrylic", default=True)) and resolve_theme_name() != "oled"
-    opacity_pct = max(0, min(100, int(config.get("general", "acrylic_opacity", default=25))))
+    topbar_on = bool(config.get("general", "acrylic_topbar", default=True))
+    opacity_pct = max(0, min(100, int(config.get("general", "acrylic_opacity", default=80))))
     blur_pct = max(0, min(100, int(config.get("general", "acrylic_blur", default=65))))
     effective_acrylic = acrylic_on and opacity_pct < 100
 
@@ -362,6 +363,18 @@ def apply_windows_acrylic(window: QWidget) -> None:
         user32 = ctypes.windll.user32
         dark_val = ctypes.c_int(1 if is_dark_theme() else 0)
         dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark_val), ctypes.sizeof(dark_val))
+
+        # Windows 11 DWMWA_CAPTION_COLOR (35): make title bar truly Acrylic (NONE) or solid opaque
+        DWMWA_CAPTION_COLOR = 35
+        if effective_acrylic and blur_pct >= 15 and topbar_on:
+            cap_col = ctypes.c_uint32(0xFFFFFFFE)  # DWMWA_COLOR_NONE -> Acrylic caption
+        elif effective_acrylic and blur_pct >= 15 and not topbar_on:
+            ph = get_palette()["bg_solid"].lstrip("#")
+            pr, pg, pb = int(ph[0:2], 16), int(ph[2:4], 16), int(ph[4:6], 16)
+            cap_col = ctypes.c_uint32((pb << 16) | (pg << 8) | pr)  # Opaque solid top bar
+        else:
+            cap_col = ctypes.c_uint32(0xFFFFFFFF)  # DWMWA_COLOR_DEFAULT
+        dwmapi.DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ctypes.byref(cap_col), ctypes.sizeof(cap_col))
 
         class MARGINS(ctypes.Structure):
             _fields_ = [
@@ -485,8 +498,9 @@ def build_stylesheet() -> str:
         border: none;
         background: transparent;
     }}
-    QLabel {{
+    QLabel, QCheckBox {{
         background-color: transparent;
+        border: none;
     }}
     QFrame#sidebar {{
         background-color: {p['sidebar']};
@@ -496,6 +510,15 @@ def build_stylesheet() -> str:
         background-color: {p['surface_translucent']};
         border: none;
         border-radius: 6px;
+    }}
+    QFrame#subpanel {{
+        background-color: {p['surface_translucent']};
+        border: none;
+        border-radius: 6px;
+    }}
+    QFrame#subpanel QLabel, QFrame#subpanel QCheckBox {{
+        background-color: transparent;
+        border: none;
     }}
     QGroupBox {{
         background-color: transparent;
