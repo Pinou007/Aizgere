@@ -78,7 +78,12 @@ class ClaudeBackend(BaseBackend):
         ask_conf = bool(config.get("workspace", "ask_confirmation", default=False))
         cwd = config.get("workspace", "current_dir", default="")
 
-        full_prompt = build_enriched_prompt(prompt, pre_prompt, image_paths=image_paths)
+        full_prompt = build_enriched_prompt(
+            prompt,
+            pre_prompt,
+            image_paths=image_paths,
+            is_first_turn=bool(pre_prompt and pre_prompt.strip()),
+        )
         cmd = [
             exe,
             "--print",

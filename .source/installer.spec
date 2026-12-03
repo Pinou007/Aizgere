@@ -1,0 +1,39 @@
+# -*- mode: python ; coding: utf-8 -*-
+from pathlib import Path
+
+SRC = Path('.').resolve()
+ROOT = SRC.parent
+
+a = Analysis(
+    ['installer_win.py'],
+    pathex=[str(SRC)],
+    binaries=[],
+    datas=[
+        (str(SRC / 'assets' / 'icon.ico'), 'assets'),
+        (str(SRC / 'assets' / 'icon.png'), 'assets'),
+        (str(ROOT / '.documentation' / 'CONDITIONS_UTILISATION_RGPD.md'), '.'),
+        (str(ROOT / 'build' / 'Aizgere_payload.zip'), '.'),
+    ],
+    hiddenimports=['PyQt6.QtCore', 'PyQt6.QtGui', 'PyQt6.QtWidgets'],
+    hookspath=[],
+    runtime_hooks=[],
+    excludes=['tkinter', 'matplotlib', 'scipy', 'numpy', 'faster_whisper', 'vosk'],
+    noarchive=False,
+    optimize=0,
+)
+
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.datas,
+    [],
+    name='Aizgere-Setup-2.0.0',
+    debug=False,
+    strip=False,
+    upx=True,
+    console=False,
+    icon=str(SRC / 'assets' / 'icon.ico'),
+)

@@ -25,9 +25,12 @@ from typing import Optional
 from PyQt6.QtCore import (
     QEasingCurve,
     QObject,
+    QPoint,
     QPropertyAnimation,
+    QRectF,
     Qt,
     QTimer,
+    pyqtProperty,
     pyqtSignal,
 )
 from PyQt6.QtGui import QColor, QKeyEvent, QMouseEvent, QPainter, QPixmap, QTransform
@@ -114,6 +117,134 @@ def dispatch_to_main(fn) -> None:
     else:
         from PyQt6.QtCore import QMetaObject
         QMetaObject.invokeMethod(app, lambda: fn(), Qt.ConnectionType.QueuedConnection)
+
+
+class _SwitchPill(QWidget):
+    """Android-style animated sliding toggle track."""
+
+    toggled = pyqtSignal(bool)
+
+    def __init__(self, checked: bool = False, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._checked = bool(checked)
+        self._pos = 1.0 if self._checked else 0.0
+        self._hovered = False
+        self.setFixedSize(40, 22)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._anim = QPropertyAnimation(self, b"thumbPos", self)
+        self._anim.setDuration(150)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    def _get_pos(self) -> float:
+        return self._pos
+
+    def _set_pos(self, val: float) -> None:
+        self._pos = float(val)
+        self.update()
+
+    thumbPos = pyqtProperty(float, _get_pos, _set_pos)
+
+    def isChecked(self) -> bool:
+        return self._checked
+
+    def setChecked(self, checked: bool) -> None:
+        checked = bool(checked)
+        if checked == self._checked:
+            return
+        self._checked = checked
+        self._animate_to(1.0 if checked else 0.0)
+        self.toggled.emit(checked)
+
+    def setCheckedSilent(self, checked: bool) -> None:
+        self._checked = bool(checked)
+        self._pos = 1.0 if self._checked else 0.0
+        self.update()
+
+    def _animate_to(self, target: float) -> None:
+        self._anim.stop()
+        self._anim.setStartValue(self._pos)
+        self._anim.setEndValue(target)
+        self._anim.start()
+
+    def enterEvent(self, event) -> None:
+        self._hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.setChecked(not self._checked)
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event) -> None:
+        p = get_palette()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        track_rect = QRectF(1.0, 1.0, float(self.width() - 2), float(self.height() - 2))
+        radius = track_rect.height() / 2.0
+        track_color = QColor(p["accent"]) if self._checked else QColor(p["surface_alt"])
+        border_color = QColor(p["accent"]) if self._hovered else QColor(p["border"])
+        painter.setPen(border_color)
+        painter.setBrush(track_color)
+        painter.drawRoundedRect(track_rect, radius, radius)
+
+        knob_d = float(self.height() - 6)
+        x_min = 3.0
+        x_max = float(self.width()) - knob_d - 3.0
+        kx = x_min + (x_max - x_min) * self._pos
+        knob_color = QColor("#FFFFFF") if self._checked else QColor(p["text_muted"])
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(knob_color)
+        painter.drawEllipse(QRectF(kx, 3.0, knob_d, knob_d))
+        painter.end()
+
+
+class ToggleSwitch(QWidget):
+    """Android-style toggle switch with word-wrapping label (drop-in QCheckBox replacement)."""
+
+    toggled = pyqtSignal(bool)
+
+    def __init__(self, text: str = "", checked: bool = False, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setAutoFillBackground(False)
+        hl = QHBoxLayout(self)
+        hl.setContentsMargins(0, 3, 0, 3)
+        hl.setSpacing(10)
+        self._pill = _SwitchPill(checked=checked, parent=self)
+        self._pill.toggled.connect(self.toggled.emit)
+        hl.addWidget(self._pill, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._lbl = QLabel(text)
+        self._lbl.setWordWrap(True)
+        self._lbl.setMinimumWidth(0)
+        self._lbl.setStyleSheet("background: transparent; border: none;")
+        self._lbl.setCursor(Qt.CursorShape.PointingHandCursor)
+        hl.addWidget(self._lbl, 1, Qt.AlignmentFlag.AlignVCenter)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pill.setChecked(not self._pill.isChecked())
+        super().mouseReleaseEvent(event)
+
+    def isChecked(self) -> bool:
+        return self._pill.isChecked()
+
+    def setChecked(self, checked: bool) -> None:
+        was_blocked = self.signalsBlocked()
+        if was_blocked:
+            self._pill.setCheckedSilent(bool(checked))
+        else:
+            self._pill.setChecked(bool(checked))
+
+    def setText(self, text: str) -> None:
+        self._lbl.setText(text)
+
+    def text(self) -> str:
+        return self._lbl.text()
 
 
 class AnimatedStack(QStackedWidget):
@@ -333,14 +464,30 @@ class MiniVoicePill(QWidget):
             hwnd = int(self.winId())
             # Force HWND_TOPMOST above all desktop apps without activating/stealing focus
             ctypes.windll.user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
-            dwmapi = ctypes.windll.dwmapi
-            # Rounded corners + light 30%-feel Mica backdrop
-            corner = ctypes.c_int(2)  # DWMWCP_ROUND
-            dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner), ctypes.sizeof(corner))
-            bd = ctypes.c_int(2)  # DWMSBT_MAINWINDOW (~30% frosted glass)
-            dwmapi.DwmSetWindowAttribute(hwnd, 38, ctypes.byref(bd), ctypes.sizeof(bd))
+            # Clip window & DWM blur strictly to the exact rounded pill region (eliminates white square corners!)
+            rad = int(min(18, self.height() // 2) * 2)
+            rgn = ctypes.windll.gdi32.CreateRoundRectRgn(0, 0, self.width() + 1, self.height() + 1, rad, rad)
+            if rgn:
+                # DwmEnableBlurBehindWindow blurs behind the pill inside hRgnBlur cleanly
+                class DWM_BLURBEHIND(ctypes.Structure):
+                    _fields_ = [
+                        ("dwFlags", ctypes.c_uint),
+                        ("fEnable", ctypes.c_int),
+                        ("hRgnBlur", ctypes.c_void_p),
+                        ("fTransitionOnMaximized", ctypes.c_int),
+                    ]
+                bb = DWM_BLURBEHIND(0x00000001 | 0x00000002, 1, rgn, 0)
+                ctypes.windll.dwmapi.DwmEnableBlurBehindWindow(hwnd, ctypes.byref(bb))
+                rgn_win = ctypes.windll.gdi32.CreateRoundRectRgn(0, 0, self.width() + 1, self.height() + 1, rad, rad)
+                ctypes.windll.user32.SetWindowRgn(hwnd, rgn_win, True)
+                ctypes.windll.gdi32.DeleteObject(rgn)
         except Exception:
             pass
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.isVisible():
+            self._apply_topmost_backdrop()
 
     def _fade_to(self, target_opacity: float, duration: int = 180, hide_after: bool = False) -> None:
         if self._anim is not None:
@@ -437,14 +584,35 @@ class MiniVoicePill(QWidget):
                 self._fade_out_and_hide()
 
     def _reposition(self) -> None:
+        screens = QApplication.screens()
+        screen_pref = str(config.get("ui", "hud_screen", default="primary"))
         screen = QApplication.primaryScreen()
+        if screen_pref != "primary" and screens:
+            try:
+                idx = int(screen_pref)
+                if 0 <= idx < len(screens):
+                    screen = screens[idx]
+            except ValueError:
+                pass
         if screen:
             geo = screen.availableGeometry()
             w = max(210, min(310, self.sizeHint().width() + 8))
             h = max(36, self.sizeHint().height())
             self.resize(w, h)
-            x = geo.center().x() - w // 2
-            y = geo.top() + 18
+            pos = str(config.get("ui", "hud_position", default="top_center"))
+            margin = 18
+            if pos.endswith("_left"):
+                x = geo.left() + margin
+            elif pos.endswith("_right"):
+                x = geo.right() - w - margin
+            else:
+                x = geo.center().x() - w // 2
+            if pos.startswith("top_"):
+                y = geo.top() + margin
+            elif pos.startswith("bottom_"):
+                y = geo.bottom() - h - margin
+            else:
+                y = geo.center().y() - h // 2
             self.move(x, y)
 
 

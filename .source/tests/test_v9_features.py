@@ -37,10 +37,10 @@ def test_v9_config_defaults_and_startup_registration(monkeypatch):
     monkeypatch.setattr(winreg, "DeleteValue", lambda key, name: recorded.pop(name, None))
 
     apply_startup_registration(True)
-    assert "AiVoice" in recorded and len(recorded["AiVoice"]) > 0
+    assert "Aizgere" in recorded and len(recorded["Aizgere"]) > 0
 
     apply_startup_registration(False)
-    assert "AiVoice" not in recorded
+    assert "Aizgere" not in recorded
 
 
 def test_v9_accounts_save_and_ollama_tools(tmp_path, monkeypatch):
@@ -48,7 +48,7 @@ def test_v9_accounts_save_and_ollama_tools(tmp_path, monkeypatch):
     from app.core.cli_auth import OLLAMA_8GB_MODELS, VISIBLE_BACKENDS
     from app.backends.ollama import _OLLAMA_TOOLS, _execute_local_tool
 
-    assert VISIBLE_BACKENDS == ("antigravity", "claude", "ollama")
+    assert VISIBLE_BACKENDS == ("antigravity", "claude")
     assert any(mid == "qwen2.5:7b" for mid, _ in OLLAMA_8GB_MODELS)
 
     # Verify AccountManager.save() writes cleanly to isolated temp storage
@@ -231,7 +231,7 @@ def test_v9_theme_subpanel_hud_chat_onboarding_and_responsive_settings(qtbot, mo
         ov._stack.setCurrentIndex(1)
         qtbot.wait(120)
         cards = ov.findChildren(InlineAIProviderCard)
-        assert len(cards) == 3
+        assert len(cards) == 2
 
         agy_card = next(c for c in cards if c._bname == "antigravity")
         monkeypatch.setattr(widgets_mod, "launch_cli_login", lambda b: (True, ""))
@@ -249,7 +249,7 @@ def test_v9_theme_subpanel_hud_chat_onboarding_and_responsive_settings(qtbot, mo
         sv = win._ensure_settings_view()
         assert sv._compact_mode is True
         assert sv._sidebar.width() <= 150
-        assert len(sv._ai_cards) == 3
+        assert len(sv._ai_cards) == 2
 
         engines = [sv._cmb_tts_engine.itemData(i) for i in range(sv._cmb_tts_engine.count())]
         assert engines == ["edge", "sapi", "google"]

@@ -17,6 +17,7 @@ Compiles
 
 # Portable Runtime User Data, Credentials & Logs
 AiVoiceData/
+AizgereData/
 logs/
 *.log
 .pytest_cache/

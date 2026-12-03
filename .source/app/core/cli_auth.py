@@ -22,7 +22,7 @@ from app.core.accounts import AccountProfile, account_manager
 from app.core.config import CLI_TOOLS_DIR, config
 from app.core.logger import conversation_logger
 
-VISIBLE_BACKENDS: tuple[str, ...] = ("antigravity", "claude", "ollama")
+VISIBLE_BACKENDS: tuple[str, ...] = ("antigravity", "claude")
 
 OLLAMA_8GB_MODELS: list[tuple[str, str]] = [
     ("qwen2.5:7b", "Qwen 2.5 7B (~6 Go RAM, Outils PC natifs) ★"),

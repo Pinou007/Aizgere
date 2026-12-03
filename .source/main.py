@@ -37,6 +37,7 @@ if str(_SRC_DIR) not in sys.path:
 
 from PyQt6.QtCore import QTimer, qInstallMessageHandler
 from PyQt6.QtGui import QIcon
+from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 _CLEAN_EXIT = False
@@ -163,12 +164,24 @@ def main() -> int:
 
     if sys.platform == "win32":
         try:
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Pinou007.AiVoice.Desktop.1.6")
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Pinou007.Aizgere.Desktop.2.0")
         except Exception:
             pass
 
     app = QApplication(sys.argv)
     _install_crash_shield()
+
+    # Single-Instance IPC: if Aizgere is already running (e.g. minimized in tray), wake & un-minimize it!
+    _ipc_name = "Aizgere_SingleInstance_v2"
+    if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+        probe = QLocalSocket()
+        probe.connectToServer(_ipc_name)
+        if probe.waitForConnected(250):
+            probe.write(b"SHOW\n")
+            probe.flush()
+            probe.waitForBytesWritten(250)
+            probe.disconnectFromServer()
+            return 0
 
     from app.core.i18n import i18n, t
     from app.core.logger import conversation_logger
@@ -208,6 +221,20 @@ def main() -> int:
     tray.setup()
 
     popup = VoicePopup()
+
+    # Start Single-Instance IPC Server so Start Menu / double-click wakes & restores this window
+    _ipc_server = None
+    if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+        QLocalServer.removeServer(_ipc_name)
+        _ipc_server = QLocalServer(app)
+        if _ipc_server.listen(_ipc_name):
+            def _on_ipc_conn() -> None:
+                sock = _ipc_server.nextPendingConnection()
+                if sock:
+                    sock.waitForReadyRead(150)
+                    sock.close()
+                    popup.show_with_animation()
+            _ipc_server.newConnection.connect(_on_ipc_conn)
 
     def show_settings_in_window() -> None:
         popup.show_with_animation()
@@ -283,7 +310,7 @@ def main() -> int:
     hotkey_mgr.register_action("toggle_window", lambda: dispatch_to_main(popup.toggle_visibility))
     hotkey_mgr.register_action("open_settings", lambda: dispatch_to_main(show_settings_in_window))
     hotkey_mgr.register_action("clear_history", lambda: dispatch_to_main(popup.new_chat))
-    hotkey_mgr.start()
+    QTimer.singleShot(150, hotkey_mgr.start)
 
     popup.shortcuts_updated.connect(lambda: (hotkey_mgr.reload_shortcuts(), tray.refresh_labels()))
 
@@ -291,16 +318,20 @@ def main() -> int:
     conversation_logger.start_session(backend_name)
 
     if config.get("general", "auto_update", default=True):
-        QTimer.singleShot(1800, lambda: run_update_check(notify_always=False))
+        QTimer.singleShot(2000, lambda: run_update_check(notify_always=False))
 
-    popup.show_with_animation()
+    # Start minimized by default (or open immediately if first run onboarding or --show requested)
+    first_run = not bool(config.get("general", "first_run_completed", default=False))
+    start_min = bool(config.get("general", "start_minimized", default=True))
+    if first_run or not start_min or "--show" in sys.argv:
+        popup.show_with_animation()
 
     if "--recovered-from-crash" in sys.argv:
         QTimer.singleShot(
             400,
             lambda: popup.show_toast(
                 t("app.name"),
-                "Désolé, le programme a crashé et vient d'être redémarré automatiquement.",
+                t("app.crash_recovered"),
             ),
         )
     else:

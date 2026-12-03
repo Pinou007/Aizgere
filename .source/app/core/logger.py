@@ -10,6 +10,7 @@ Logs:
 
 from __future__ import annotations
 
+import json
 import threading
 import traceback
 from collections import deque
@@ -17,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
-from app.core.config import config
+from app.core.config import CONVERSATIONS_DIR, config
 
 Speaker = Literal["USER", "ASSISTANT", "SYSTEM", "ACTION"]
 
@@ -140,6 +141,117 @@ class ConversationLogger:
             except Exception:
                 pass
         self._session_file = None
+
+    # ------------------------------------------------------------------
+    # Structured Conversation History (Reload & Delete in UI / Settings)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _conv_path(conv_id: str) -> Path:
+        safe = "".join(c for c in conv_id if c.isalnum() or c in ("-", "_"))[:64] or "session"
+        return CONVERSATIONS_DIR / f"{safe}.json"
+
+    def save_conversation_message(
+        self,
+        conv_id: str,
+        role: str,
+        text: str,
+        backend: str = "",
+        quota: str = "",
+    ) -> None:
+        if not conv_id or not text.strip():
+            return
+        try:
+            CONVERSATIONS_DIR.mkdir(parents=True, exist_ok=True)
+            path = self._conv_path(conv_id)
+            now_iso = datetime.now(tz=timezone.utc).isoformat()
+            with self._lock:
+                if path.exists():
+                    try:
+                        data = json.loads(path.read_text(encoding="utf-8"))
+                    except Exception:
+                        data = {}
+                else:
+                    data = {}
+                if not isinstance(data, dict):
+                    data = {}
+                msgs = list(data.get("messages", []))
+                msgs.append({
+                    "role": role,
+                    "text": text,
+                    "ts": now_iso,
+                    "backend": backend,
+                    "quota": quota,
+                })
+                title = str(data.get("title", "")).strip()
+                if not title and role == "user":
+                    clean_t = text.strip().replace("\n", " ")
+                    title = (clean_t[:54] + "...") if len(clean_t) > 54 else clean_t
+                payload = {
+                    "id": conv_id,
+                    "title": title or conv_id,
+                    "backend": backend or data.get("backend", ""),
+                    "created_at": data.get("created_at", now_iso),
+                    "updated_at": now_iso,
+                    "messages": msgs,
+                }
+                path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+    def list_conversations(self, limit: int = 80) -> list[dict]:
+        if not CONVERSATIONS_DIR.exists():
+            return []
+        items: list[dict] = []
+        for fp in CONVERSATIONS_DIR.glob("*.json"):
+            try:
+                data = json.loads(fp.read_text(encoding="utf-8", errors="ignore"))
+                msgs = data.get("messages", [])
+                if not msgs:
+                    continue
+                items.append({
+                    "id": data.get("id", fp.stem),
+                    "title": data.get("title", fp.stem),
+                    "backend": data.get("backend", ""),
+                    "created_at": data.get("created_at", ""),
+                    "updated_at": data.get("updated_at", ""),
+                    "count": len(msgs),
+                })
+            except Exception:
+                continue
+        items.sort(key=lambda d: d.get("updated_at", ""), reverse=True)
+        return items[:limit]
+
+    def load_conversation(self, conv_id: str) -> dict | None:
+        path = self._conv_path(conv_id)
+        if not path.exists():
+            return None
+        try:
+            return json.loads(path.read_text(encoding="utf-8", errors="ignore"))
+        except Exception:
+            return None
+
+    def delete_conversation(self, conv_id: str) -> bool:
+        path = self._conv_path(conv_id)
+        try:
+            if path.exists():
+                path.unlink()
+                return True
+        except Exception:
+            pass
+        return False
+
+    def delete_all_conversations(self) -> int:
+        if not CONVERSATIONS_DIR.exists():
+            return 0
+        count = 0
+        for fp in list(CONVERSATIONS_DIR.glob("*.json")):
+            try:
+                fp.unlink()
+                count += 1
+            except Exception:
+                pass
+        return count
 
 
 conversation_logger = ConversationLogger()

@@ -33,10 +33,10 @@ def test_transparent_orange_logo_themes_and_all_23_languages_complete():
     from app.core.i18n import i18n, t
     from app.ui.theme import THEME_KEYS, get_palette
 
-    assert APP_VERSION == "1.6.0"
-    assert DATA_DIR.name == "AiVoiceData"
+    assert APP_VERSION == "2.0.0"
+    assert DATA_DIR.name == "AizgereData"
     assert detect_system_language() in SUPPORTED_LANG_CODES
-    assert "Start-Sleep" in DEFAULT_PRE_PROMPT and "Agis" in DEFAULT_PRE_PROMPT or "Executer reellement" in DEFAULT_PRE_PROMPT
+    assert "Start-Sleep" in DEFAULT_PRE_PROMPT and "Aizgere" in DEFAULT_PRE_PROMPT
 
     logo_svg = (SRC_DIR / "assets" / "logo.svg").read_text(encoding="utf-8")
     assert "linearGradient" in logo_svg and "#F97316" in logo_svg
@@ -106,9 +106,9 @@ def test_visible_backends_single_account_and_effort_conflict_fix():
     )
     from app.core.cli_runner import list_backends
 
-    assert VISIBLE_BACKENDS == ("antigravity", "claude", "ollama")
+    assert VISIBLE_BACKENDS == ("antigravity", "claude")
     vis_names = [b.info.name for b in list_backends(visible_only=True)]
-    assert vis_names == ["antigravity", "claude", "ollama"]
+    assert vis_names == ["antigravity", "claude"]
 
     assert model_has_baked_effort("gemini-3.8-flash-high") is True
     assert model_has_baked_effort("gemini-4-hydrogen-medium") is True
@@ -243,7 +243,7 @@ def test_ui_v8_visual_no_flicker_transparent_chat_and_defaults(qtbot):
     win.show_settings()
     qtbot.wait(220)
     sv = win._ensure_settings_view()
-    assert len(sv._ai_cards) == 3
+    assert len(sv._ai_cards) == 2
     assert sv._sld_opacity.minimum() == 0
     assert sv._cmb_mic.itemData(0) == "" and "défaut" in sv._cmb_mic.itemText(0).lower()
     assert sv._cmb_speaker.itemData(0) == "" and "défaut" in sv._cmb_speaker.itemText(0).lower()

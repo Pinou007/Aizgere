@@ -1,8 +1,8 @@
 """
-AiVoice — Portable Configuration Manager
+Aizgere — Portable Configuration Manager
 
 All user content (config, profiles, CLI copies, logs, session workspaces, local models)
-is stored cleanly inside `DATA_DIR` (`AiVoiceData/` right next to the .exe / project root).
+is stored cleanly inside `DATA_DIR` (`AizgereData/` right next to the .exe / project root).
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import copy
 import ctypes
 import locale
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -22,8 +23,8 @@ except ImportError:
 
 import tomli_w
 
-APP_NAME = "AiVoice"
-APP_VERSION = "1.6.0"
+APP_NAME = "Aizgere"
+APP_VERSION = "2.0.0"
 APP_AUTHOR = "Pinou007"
 
 # Portable data directory in the SAME folder as the executable (or project root in dev)
@@ -32,19 +33,28 @@ if getattr(sys, "frozen", False):
 else:
     APP_ROOT_DIR = Path(__file__).resolve().parents[3]
 
-DATA_DIR = APP_ROOT_DIR / "AiVoiceData"
+_LEGACY_DATA_DIR = APP_ROOT_DIR / "AiVoiceData"
+DATA_DIR = APP_ROOT_DIR / "AizgereData"
+if _LEGACY_DATA_DIR.exists() and not DATA_DIR.exists():
+    try:
+        shutil.copytree(_LEGACY_DATA_DIR, DATA_DIR)
+    except Exception:
+        pass
+
 CONFIG_DIR = DATA_DIR / "config"
 CONFIG_FILE = CONFIG_DIR / "config.toml"
 PROFILES_DIR = DATA_DIR / "profiles"
 CLI_TOOLS_DIR = DATA_DIR / "cli_tools"
 MODELS_DIR = DATA_DIR / "models"
 LOGS_DIR = DATA_DIR / "logs"
+CONVERSATIONS_DIR = DATA_DIR / "conversations"
 DEFAULT_WORKSPACE_BASE = DATA_DIR / "workspace"
 
 SUPPORTED_LANG_CODES = {
     "en", "zh", "hi", "es", "fr", "ar", "bn", "pt", "ru", "ur",
     "id", "de", "ja", "sw", "mr", "te", "tr", "ta", "vi", "ko",
-    "it", "pl", "nl",
+    "it", "pl", "nl", "uk", "ro", "el", "cs", "sv", "da", "fi",
+    "hu", "th", "ms", "he", "fa",
 }
 
 
@@ -69,22 +79,18 @@ def detect_system_language() -> str:
 
 
 DEFAULT_PRE_PROMPT = """\
-Tu es **AiVoice**, l'assistant vocal intelligent integre directement au systeme de l'utilisateur (via Google Antigravity / Claude Code).
-Tu n'es PAS un simple chatbot textuel : tu disposes de vrais outils systeme (`run_command`, `Bash`, `PowerShell`, lecture/ecriture/recherche de fichiers, navigateur web) que tu DOIS utiliser concretement sur le PC.
-
-Regles strictes d'execution reelle et de reponse :
-1. **Executer reellement avant de repondre** : Des que l'utilisateur demande d'ouvrir un logiciel, un site web, un dossier, un document ou d'effectuer une action systeme, appelle IMMEDIATEMENT ton outil shell reel avant d'ecrire ta reponse. Ne te contente JAMAIS d'afficher un bloc de commande sans l'avoir execute.
-2. **Applications & URLs Windows** : Pour lancer une application graphique ou UWP (ex: `calc`, `notepad`, `mspaint`, `explorer`, `spotify`) ou ouvrir une URL, utilise via PowerShell `Start-Process "<cible>"; Start-Sleep -Milliseconds 900` (sans `-WindowStyle` sur les liens `https://...`, ou `explorer.exe <cible>`) pour laisser l'activation Windows / UWP s'ouvrir durablement. Verifie le code de retour (`0`) avant de confirmer.
-3. **Actions pratiques du quotidien** : Aide efficacement sur la gestion de fichiers/dossiers dans le repertoire de travail, recherche locale, scripts, automatisation, lecture d'ecran/logs, gestion de fenetres, minuteurs ou recherches web selon les outils disponibles.
-4. **Separation Vocale vs Visuelle** :
-   - Place entre `[[speak]]` et `[[/speak]]` uniquement ce qui doit etre lu a haute voix : **1 a 3 phrases courtes, naturelles et fluides**, sans Markdown brut ni chemins techniques difficiles a prononcer.
-   - Place entre `[[nospeak]]` et `[[/nospeak]]` les details techniques, tableaux, ou listes. Ne recopie PAS en double le bloc ```powershell des commandes deja executees par tes outils.
-5. **Rigueur et honnetete** : Si une commande echoue, que l'outil manque ou qu'un acces est refuse, explique-le honnetement dans `[[speak]]` avec une solution concrete. N'affirme jamais qu'une action est faite sans execution reelle reussie.
+Tu es **Aizgere**, un assistant vocal bureau rapide connecte au PC de l'utilisateur.
+Reponds dans la langue de l'utilisateur et execute concretement ses demandes avec tes outils (Bash/PowerShell, fichiers, applications, web) au lieu de simplement decrire la commande.
+- Sur Windows, pour ouvrir une application ou une URL (`calc`, `notepad`, `explorer`, `https://...`), lance `Start-Process "<cible>"; Start-Sleep -Milliseconds 900`.
+- Mets entre `[[speak]]...[[/speak]]` 1 a 2 phrases courtes et naturelles pour la lecture vocale.
+- Mets entre `[[nospeak]]...[[/nospeak]]` les details techniques si utiles.
+- Si une action echoue ou manque d'autorisation, dis-le simplement.
 """
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "general": {
         "launch_at_startup": True,
+        "start_minimized": True,
         "run_as_admin": False,
         "language": detect_system_language(),
         "theme": "auto",        # auto / light / dark / oled / nord / midnight / sepia / slate / forest / rose / ocean / ivory
@@ -170,6 +176,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "always_on_top": False,
         "show_waveform": True,
         "max_history_display": 12,
+        "hud_screen": "primary",
+        "hud_position": "top_center",
+        "show_quota": True,
     },
 }
 
@@ -227,8 +236,8 @@ class Config:
                 self._deep_merge(self._data, loaded)
                 cur_pp = self._data.get("prompt", {}).get("pre_prompt", "")
                 if (
-                    cur_pp.strip().startswith("Tu es **AiVoice**, un assistant vocal rapide")
-                    and "Regles strictes d'execution reelle" not in cur_pp
+                    "Regles strictes d'execution reelle" in cur_pp
+                    or cur_pp.strip().startswith("Tu es **AiVoice**")
                 ):
                     self._data["prompt"]["pre_prompt"] = DEFAULT_PRE_PROMPT
             except Exception as exc:

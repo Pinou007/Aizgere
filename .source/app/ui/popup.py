@@ -26,13 +26,15 @@ from typing import Optional
 from PyQt6.QtCore import (
     QEasingCurve,
     QObject,
+    QPoint,
     QPropertyAnimation,
+    QSequentialAnimationGroup,
     QSize,
     Qt,
     QTimer,
     pyqtSignal,
 )
-from PyQt6.QtGui import QCloseEvent, QColor, QDragEnterEvent, QDropEvent, QFontMetrics, QIcon, QPainter, QPixmap
+from PyQt6.QtGui import QAction, QCloseEvent, QColor, QDragEnterEvent, QDropEvent, QFontMetrics, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -41,6 +43,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QProgressBar,
     QPushButton,
@@ -116,6 +119,10 @@ class AIWorker(QObject):
         self._cancelled = False
         self._manual_stop = False
         self._headless = False
+        self._pre_prompt_sent = False
+
+    def reset_session_prompt(self, sent: bool = False) -> None:
+        self._pre_prompt_sent = sent
 
     def set_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
@@ -133,7 +140,8 @@ class AIWorker(QObject):
 
     def submit_text(self, text: str, image_paths: Optional[list[str]] = None) -> None:
         if self._loop and (text.strip() or image_paths):
-            pre_prompt = config.get("prompt", "pre_prompt", default="")
+            pre_prompt = "" if self._pre_prompt_sent else config.get("prompt", "pre_prompt", default="")
+            self._pre_prompt_sent = True
             self._query_task = asyncio.run_coroutine_threadsafe(
                 self._run_query_and_speak(text.strip(), pre_prompt, image_paths=list(image_paths or [])),
                 self._loop,
@@ -231,7 +239,8 @@ class AIWorker(QObject):
                 return
 
             self.transcript_ready.emit(transcript)
-            pre_prompt = config.get("prompt", "pre_prompt", default="")
+            pre_prompt = "" if self._pre_prompt_sent else config.get("prompt", "pre_prompt", default="")
+            self._pre_prompt_sent = True
             await self._run_query_and_speak(transcript, pre_prompt)
         except Exception as e:
             conversation_logger.log_exception("STT.transcribe", e)
@@ -389,11 +398,51 @@ class _HoverFolderBar(QWidget):
         super().leaveEvent(event)
 
 
+class _HoverIconBtn(QPushButton):
+    """Discrete gray icon button that reveals full color/accent & border on mouse hover."""
+
+    def __init__(self, icon_name: str, size: int = 17, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._icon_name = icon_name
+        self._icon_size = size
+        self._hovered = False
+        self._active_color: Optional[str] = None
+        self.setObjectName("ghost_icon")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.refresh_icon()
+
+    def set_icon_spec(self, icon_name: str, active_color: Optional[str] = None) -> None:
+        self._icon_name = icon_name
+        self._active_color = active_color
+        self.refresh_icon()
+
+    def refresh_icon(self) -> None:
+        p = get_palette()
+        if self._active_color:
+            col = self._active_color
+        elif self._hovered:
+            col = p["accent"]
+        else:
+            col = p["text_muted"]
+        self.setIcon(svg_icon(self._icon_name, col, self._icon_size))
+
+    def enterEvent(self, event) -> None:
+        self._hovered = True
+        self.refresh_icon()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hovered = False
+        self.refresh_icon()
+        super().leaveEvent(event)
+
+
 class VoicePopup(QMainWindow):
-    """Unified AiVoice window with Ollama-inspired flat aesthetic, true Acrylic, and MiniVoicePill."""
+    """Unified Aizgere window with flat aesthetic, true Acrylic, and MiniVoicePill."""
 
     status_changed = pyqtSignal(str)
     shortcuts_updated = pyqtSignal()
+    _sig_quick_choices = pyqtSignal(list)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -418,15 +467,19 @@ class VoicePopup(QMainWindow):
         self._status = "idle"
         self._has_messages = False
         self._headless_mode = False
+        self._conv_id = datetime.now().strftime("conv_%Y%m%d_%H%M%S_%f")
         self._reply_context = ""
         self._current_bubble: Optional[ChatBubble] = None
         self._bubbles: list[ChatBubble] = []
         self._startup_anim: Optional[QPropertyAnimation] = None
+        self._shake_anim = None
+        self._pulse_anim = None
         self._settings_view = None
         self._onboarding_view = None
         self._toast: Optional[ToastNotification] = None
         self._mini_pill = MiniVoicePill()
         self._mini_pill.stop_clicked.connect(self.stop_speaking)
+        self._sig_quick_choices.connect(self._apply_quick_choices)
 
         init_session_workspace()
 
@@ -513,7 +566,7 @@ class VoicePopup(QMainWindow):
         root.setContentsMargins(24, 14, 24, 14)
         root.setSpacing(8)
 
-        # Top-Left ONLY: AiVoice logo + title (NO session name in top header!)
+        # Top-Left: Aizgere logo + title | Top-Right: Quota badge + History picker
         top_bar = QHBoxLayout()
         top_bar.setSpacing(8)
         logo_lbl = QLabel()
@@ -527,6 +580,15 @@ class VoicePopup(QMainWindow):
         self._brand_lbl.setObjectName("section_title")
         top_bar.addWidget(self._brand_lbl)
         top_bar.addStretch()
+
+        self._quota_top_lbl = QLabel()
+        self._quota_top_lbl.setObjectName("muted")
+        self._quota_top_lbl.setStyleSheet("font-size: 11px; padding: 2px 8px;")
+        top_bar.addWidget(self._quota_top_lbl)
+
+        self._btn_history = _HoverIconBtn("book", 16)
+        self._btn_history.clicked.connect(self._open_history_menu)
+        top_bar.addWidget(self._btn_history)
         root.addLayout(top_bar)
 
         self._hero_top_spacer = QWidget()
@@ -626,19 +688,16 @@ class VoicePopup(QMainWindow):
         bottom_bar.addLayout(left_col)
         bottom_bar.addStretch()
 
-        self._btn_new_chat = QPushButton()
-        self._btn_new_chat.setObjectName("ghost_icon")
+        self._btn_new_chat = _HoverIconBtn("plus-chat", 17)
         self._btn_new_chat.clicked.connect(self.new_chat)
         bottom_bar.addWidget(self._btn_new_chat, alignment=Qt.AlignmentFlag.AlignBottom)
 
-        self._btn_mute = QPushButton()
-        self._btn_mute.setObjectName("ghost_icon")
+        self._btn_mute = _HoverIconBtn("volume", 17)
         self._btn_mute.setCheckable(True)
         self._btn_mute.clicked.connect(self.toggle_mute)
         bottom_bar.addWidget(self._btn_mute, alignment=Qt.AlignmentFlag.AlignBottom)
 
-        self._btn_settings = QPushButton()
-        self._btn_settings.setObjectName("ghost_icon")
+        self._btn_settings = _HoverIconBtn("settings", 17)
         self._btn_settings.clicked.connect(self.show_settings)
         bottom_bar.addWidget(self._btn_settings, alignment=Qt.AlignmentFlag.AlignBottom)
 
@@ -665,22 +724,36 @@ class VoicePopup(QMainWindow):
             self.refresh_ui()
 
     def _populate_quick_selectors(self) -> None:
-        p = get_palette()
         bname = config.get("backend", "active", default="antigravity")
-        cur_acc = config.get("backend", "active_account", default="")
         cur_m = str(config.get("backend", f"{bname}_model", default=""))
+        fallback_choices = []
+        try:
+            backend = get_backend(bname)
+            for m in backend.info.default_models:
+                fallback_choices.append({"label": f"{bname.capitalize()} • {m}", "backend": bname, "account_id": "", "model": m, "effort": "", "usage": "Actif"})
+        except Exception:
+            pass
+        if self._cmb_quick_model.count() == 0 and fallback_choices:
+            self._apply_quick_choices(fallback_choices, cur_m=cur_m, bname=bname)
 
-        self._cmb_quick_model.blockSignals(True)
-        self._cmb_quick_model.clear()
-        choices = list_all_account_model_choices()
-        if not choices:
+        def _bg() -> None:
             try:
-                backend = get_backend(bname)
-                for m in backend.info.default_models:
-                    choices.append({"label": f"{bname.capitalize()} • {m}", "backend": bname, "account_id": "", "model": m, "effort": "", "usage": "Actif"})
+                choices = list_all_account_model_choices()
+                if choices:
+                    self._sig_quick_choices.emit(choices)
             except Exception:
                 pass
 
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _apply_quick_choices(self, choices: list, cur_m: str = "", bname: str = "") -> None:
+        p = get_palette()
+        bname = bname or config.get("backend", "active", default="antigravity")
+        cur_acc = config.get("backend", "active_account", default="")
+        cur_m = cur_m or str(config.get("backend", f"{bname}_model", default=""))
+
+        self._cmb_quick_model.blockSignals(True)
+        self._cmb_quick_model.clear()
         sel_idx = 0
         for i, entry in enumerate(choices):
             eb = entry["backend"]
@@ -749,7 +822,11 @@ class VoicePopup(QMainWindow):
 
         backend_name = config.get("backend", "active", default="antigravity")
         _, pct_txt = get_account_display_and_credits(backend_name)
-        self._credit_lbl.setText(pct_txt)
+        show_q = bool(config.get("ui", "show_quota", default=True))
+        self._credit_lbl.setText(pct_txt if show_q else "")
+        self._credit_lbl.setVisible(show_q)
+        self._quota_top_lbl.setText(f"{t('main.quota_label')}: {pct_txt}" if (show_q and pct_txt) else "")
+        self._quota_top_lbl.setVisible(show_q and bool(pct_txt))
 
         self._populate_quick_selectors()
 
@@ -760,17 +837,20 @@ class VoicePopup(QMainWindow):
         hk_mute = str(config.get("hotkey", "mute_ai", default="²+f6")).upper()
         hk_set = str(config.get("hotkey", "open_settings", default="ctrl+alt+p")).upper()
 
-        self._btn_new_chat.setIcon(svg_icon("plus-chat", p["text"], 17))
+        self._btn_history.set_icon_spec("book")
+        self._btn_history.setToolTip(t("main.history_tooltip"))
+
+        self._btn_new_chat.set_icon_spec("plus-chat")
         self._btn_new_chat.setToolTip(f"{t('main.new_chat')} ({hk_new})")
 
         from app.core.tts import tts_player
 
         is_muted = tts_player.is_muted
         self._btn_mute.setChecked(is_muted)
-        self._btn_mute.setIcon(svg_icon("volume-x" if is_muted else "volume", p["danger"] if is_muted else p["text"], 17))
+        self._btn_mute.set_icon_spec("volume-x" if is_muted else "volume", p["danger"] if is_muted else None)
         self._btn_mute.setToolTip(f"{t('main.unmute_ai') if is_muted else t('main.mute_ai')} ({hk_mute})")
 
-        self._btn_settings.setIcon(svg_icon("settings", p["text"], 17))
+        self._btn_settings.set_icon_spec("settings")
         self._btn_settings.setToolTip(f"{t('main.settings')} ({hk_set})")
 
         self._morph_bar.refresh_ui()
@@ -855,10 +935,79 @@ class VoicePopup(QMainWindow):
         self._root_stack.setCurrentIndexAnimated(0)
 
     def show_settings(self) -> None:
+        self._animate_pulse(self._btn_settings)
         sv = self._ensure_settings_view()
         sv.load_values()
         conversation_logger.log_event("NAV", "Opened Settings view")
         self._root_stack.setCurrentIndexAnimated(1)
+
+    def _animate_shake(self, widget: QWidget) -> None:
+        if not config.get("general", "animations", default=True):
+            return
+        if self._shake_anim is not None:
+            self._shake_anim.stop()
+        orig = widget.pos()
+        grp = QSequentialAnimationGroup(self)
+        for dx in (-5, 5, -4, 4, -2, 0):
+            step = QPropertyAnimation(widget, b"pos")
+            step.setDuration(32)
+            step.setEndValue(orig + QPoint(dx, 0))
+            grp.addAnimation(step)
+        self._shake_anim = grp
+        grp.start()
+
+    def _animate_pulse(self, widget: QWidget) -> None:
+        if not config.get("general", "animations", default=True):
+            return
+        eff = widget.graphicsEffect()
+        if not isinstance(eff, QGraphicsOpacityEffect):
+            eff = QGraphicsOpacityEffect(widget)
+            widget.setGraphicsEffect(eff)
+        anim = QPropertyAnimation(eff, b"opacity", self)
+        anim.setDuration(220)
+        anim.setStartValue(0.35)
+        anim.setEndValue(1.0)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._pulse_anim = anim
+        anim.start()
+
+    def _open_history_menu(self) -> None:
+        menu = QMenu(self)
+        convs = conversation_logger.list_conversations(limit=25)
+        if not convs:
+            act = QAction(t("main.history_empty"), self)
+            act.setEnabled(False)
+            menu.addAction(act)
+        else:
+            for item in convs:
+                label = f"{item['title']}  ({item['count']})"
+                act = QAction(label, self)
+                act.triggered.connect(lambda _, cid=item["id"]: self.load_conversation(cid))
+                menu.addAction(act)
+        menu.exec(self._btn_history.mapToGlobal(self._btn_history.rect().bottomRight()))
+
+    def load_conversation(self, conv_id: str) -> None:
+        data = conversation_logger.load_conversation(conv_id)
+        if not data:
+            return
+        self._worker.cancel()
+        self._clear_reply_context()
+        self._bubbles.clear()
+        while self._chat_layout.count():
+            item = self._chat_layout.takeAt(0)
+            if item and item.widget():
+                item.widget().deleteLater()
+        self._current_bubble = None
+        self._conv_id = conv_id
+        msgs = data.get("messages", [])
+        for msg in msgs:
+            is_u = msg.get("role") == "user"
+            sender = t("main.user_label") if is_u else t("main.ai_label")
+            self._add_bubble(sender, msg.get("text", ""), is_user=is_u)
+        self._set_conversation_active(bool(msgs))
+        self._worker.reset_session_prompt(sent=bool(msgs))
+        self.show_chat()
+        conversation_logger.log_event("UI", "Loaded conversation", conv_id)
 
     def show_onboarding(self) -> None:
         self._ensure_onboarding_view()
@@ -878,6 +1027,7 @@ class VoicePopup(QMainWindow):
     # ------------------------------------------------------------------
 
     def show_with_animation(self) -> None:
+        self.setWindowState((self.windowState() & ~Qt.WindowState.WindowMinimized) | Qt.WindowState.WindowActive)
         self.show()
         apply_windows_acrylic(self)
         self.update()
@@ -904,7 +1054,10 @@ class VoicePopup(QMainWindow):
             self.show_with_animation()
 
     def new_chat(self) -> None:
+        self._animate_pulse(self._btn_new_chat)
         self._worker.cancel()
+        self._worker.reset_session_prompt(sent=False)
+        self._conv_id = datetime.now().strftime("conv_%Y%m%d_%H%M%S_%f")
         self._clear_reply_context()
         self._bubbles.clear()
         while self._chat_layout.count():
@@ -952,6 +1105,7 @@ class VoicePopup(QMainWindow):
     def toggle_mute(self) -> None:
         from app.core.tts import tts_player
 
+        self._animate_shake(self._btn_mute)
         new_state = not tts_player.is_muted
         tts_player.set_muted(new_state)
         self._on_status_changed("muted" if new_state else "idle")
@@ -965,12 +1119,14 @@ class VoicePopup(QMainWindow):
         submit_text = text
         if self._reply_context:
             snippet = self._reply_context.replace("\n", " ").strip()[:160]
-            display_text = f"> Réponse à : {snippet}\n\n{text}"
-            submit_text = f"En réponse au message précédent (« {self._reply_context} ») :\n{text}"
+            display_text = f"> {t('main.reply_prefix')}: {snippet}\n\n{text}"
+            submit_text = f"{t('main.reply_prefix')} (« {self._reply_context} ») :\n{text}"
             self._clear_reply_context()
 
         self._add_bubble(t("main.user_label"), display_text, is_user=True, image_paths=image_paths)
         conversation_logger.log("USER", display_text)
+        bname = config.get("backend", "active", default="antigravity")
+        conversation_logger.save_conversation_message(self._conv_id, "user", display_text, backend=bname)
         self._current_bubble = self._add_bubble(t("main.ai_label"), "...", is_user=False)
         self._worker.submit_text(submit_text, image_paths=image_paths)
 
@@ -1003,6 +1159,8 @@ class VoicePopup(QMainWindow):
             self._mini_pill.set_transcript(text)
         self._add_bubble(t("main.user_label"), text, is_user=True)
         conversation_logger.log("USER", text)
+        bname = config.get("backend", "active", default="antigravity")
+        conversation_logger.save_conversation_message(self._conv_id, "user", text, backend=bname)
         self._current_bubble = self._add_bubble(t("main.ai_label"), "...", is_user=False)
 
     def _on_token(self, chunk: str) -> None:
@@ -1021,6 +1179,12 @@ class VoicePopup(QMainWindow):
             self._current_bubble.set_text(full_text)
         if full_text:
             conversation_logger.log("ASSISTANT", full_text)
+            bname = config.get("backend", "active", default="antigravity")
+            _, pct_txt = get_account_display_and_credits(bname)
+            conversation_logger.save_conversation_message(self._conv_id, "assistant", full_text, backend=bname, quota=pct_txt)
+            show_q = bool(config.get("ui", "show_quota", default=True))
+            self._credit_lbl.setText(pct_txt if show_q else "")
+            self._quota_top_lbl.setText(f"{t('main.quota_label')}: {pct_txt}" if (show_q and pct_txt) else "")
             if self._headless_mode and not self.isVisible():
                 self._mini_pill.set_ai_text(full_text)
 

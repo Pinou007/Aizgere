@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="agGrad" x1="20%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#FFA94D"/>
+      <stop offset="50%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="agAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE8CC"/>
+      <stop offset="100%" stop-color="#FB923C"/>
+    </linearGradient>
+  </defs>
+  <!-- Flat Gemini/Antigravity-inspired 4-point prism-star forming a sleek A-wing -->
+  <path fill="url(#agGrad)" d="M 128 16 C 138 78, 178 118, 240 128 C 178 138, 148 168, 178 228 C 148 184, 128 176, 128 176 C 128 176, 108 184, 78 228 C 108 168, 78 138, 16 128 C 78 118, 118 78, 128 16 Z"/>
+  <!-- Inner sleek diamond sparkle core -->
+  <path fill="url(#agAccent)" d="M 128 84 C 133 108, 148 123, 172 128 C 148 133, 133 148, 128 172 C 123 148, 108 133, 84 128 C 108 123, 123 108, 128 84 Z"/>
+</svg>

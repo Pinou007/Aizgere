@@ -29,32 +29,31 @@ from app.core.cli_runner import stream_process
 from app.core.config import config
 
 
-def build_enriched_prompt(prompt: str, pre_prompt: str = "", image_paths: Optional[list[str]] = None) -> str:
-    """Optionally prepend system diagnostics (PC, OS, time, CWD) + pre_prompt + image refs."""
+def build_enriched_prompt(
+    prompt: str,
+    pre_prompt: str = "",
+    image_paths: Optional[list[str]] = None,
+    is_first_turn: bool = True,
+) -> str:
+    """Inject pre-prompt & concise system context ONCE at conversation start, then natural prompt."""
     sections: list[str] = []
-    if pre_prompt:
+    if is_first_turn and pre_prompt and pre_prompt.strip():
         sections.append(pre_prompt.strip())
-    if config.get("prompt", "enrich_system_context", default=True):
+    if is_first_turn and config.get("prompt", "enrich_system_context", default=True):
         cwd = config.get("workspace", "current_dir", default=".")
         allow_prog = config.get("workspace", "allow_programs", default=True)
-        ask_conf = config.get("workspace", "ask_confirmation", default=False)
         ctx = (
-            f"[System Context] Host={platform.node()} | OS={platform.platform()} "
-            f"| Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | CWD={cwd} "
-            f"| AllowLaunchPrograms={allow_prog} | AskConfirmation={ask_conf}"
+            f"[System] OS={platform.system()} | Host={platform.node()} "
+            f"| Time={datetime.now().strftime('%Y-%m-%d %H:%M')} | CWD={cwd} | AllowApps={allow_prog}"
         )
-        if allow_prog and platform.system() == "Windows":
-            ctx += (
-                "\n[Windows GUI Launch Rule] To open any Windows/UWP app or URL (`calc`, `notepad`, browser URL, folder), "
-                "execute via shell tool: `Start-Process \"<target>\"; Start-Sleep -Milliseconds 1200` "
-                "(NO `-WindowStyle` on URLs; the 1.2s sleep is mandatory so Windows UWP/DCOM activation completes cleanly)."
-            )
         sections.append(ctx)
     if image_paths:
-        imgs = "\n".join(f"- Image jointe: {p}" for p in image_paths)
+        imgs = "\n".join(f"- Image: {p}" for p in image_paths)
         sections.append(f"[Attached Images]\n{imgs}")
-    sections.append(f"User: {prompt}")
-    return "\n\n".join(sections)
+    if sections:
+        sections.append(f"User: {prompt}")
+        return "\n\n".join(sections)
+    return prompt
 
 
 class AntigravityInfo(BackendInfo):
@@ -122,7 +121,12 @@ class AntigravityBackend(BaseBackend):
         ask_conf = bool(config.get("workspace", "ask_confirmation", default=False))
         cwd = config.get("workspace", "current_dir", default="")
 
-        full_prompt = build_enriched_prompt(prompt, pre_prompt, image_paths=image_paths)
+        full_prompt = build_enriched_prompt(
+            prompt,
+            pre_prompt,
+            image_paths=image_paths,
+            is_first_turn=bool(pre_prompt and pre_prompt.strip()),
+        )
         cmd = [exe, "--output-format", "stream-json"]
         if chosen_model:
             cmd += ["--model", chosen_model]

@@ -508,8 +508,11 @@ def build_stylesheet() -> str:
     }}
     QFrame#card {{
         background-color: {p['surface_translucent']};
-        border: none;
+        border: 1px solid transparent;
         border-radius: 6px;
+    }}
+    QFrame#card:hover {{
+        border: 1px solid {p['border']};
     }}
     QFrame#subpanel {{
         background-color: {p['surface_translucent']};
@@ -538,6 +541,9 @@ def build_stylesheet() -> str:
         background-color: {p['surface_translucent']};
         border: 1px solid {p['border']};
         border-radius: 6px;
+    }}
+    QFrame#morph_bar:hover {{
+        border: 1px solid {p['accent']};
     }}
     QFrame#morph_bar[listening="true"] {{
         border: 1.5px solid {p['accent']};
@@ -586,7 +592,7 @@ def build_stylesheet() -> str:
     }}
     QPushButton#ghost_icon:hover {{
         background-color: {p['surface_alt']};
-        border: 1px solid {p['border']};
+        border: 1px solid {p['accent']};
     }}
     QPushButton#ghost_icon:checked {{
         background-color: {p['accent_soft']};

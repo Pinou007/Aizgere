@@ -47,4 +47,6 @@ pyinstaller --clean --noconfirm \
 
 echo ""
 echo "[OK] Linux build complete!"
-echo "     Executable: $DIST_DIR/AiVoice/AiVoice"
+echo "     Executable: $DIST_DIR/Aizgere/Aizgere"
+cp -f "$ROOT_DIR/install_aizgere_linux.sh" "$DIST_DIR/"
+cp -f "$ROOT_DIR/.documentation/CONDITIONS_UTILISATION_RGPD.md" "$DIST_DIR/"
