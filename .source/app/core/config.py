@@ -24,7 +24,7 @@ except ImportError:
 import tomli_w
 
 APP_NAME = "Aizgere"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 APP_AUTHOR = "Pinou007"
 
 # Portable data directory in the SAME folder as the executable (or project root in dev)
@@ -54,7 +54,8 @@ SUPPORTED_LANG_CODES = {
     "en", "zh", "hi", "es", "fr", "ar", "bn", "pt", "ru", "ur",
     "id", "de", "ja", "sw", "mr", "te", "tr", "ta", "vi", "ko",
     "it", "pl", "nl", "uk", "ro", "el", "cs", "sv", "da", "fi",
-    "hu", "th", "ms", "he", "fa",
+    "hu", "th", "ms", "he", "fa", "no", "bg", "sk", "hr", "sr",
+    "ca", "lt", "lv", "sl",
 }
 
 
@@ -102,7 +103,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "open_dyslexic": False,
         "first_run_completed": False,
         "auto_update": True,
-        "update_check_url": "https://raw.githubusercontent.com/Pinou007/AiVoice/main/version.json",
+        "update_check_url": "https://raw.githubusercontent.com/Pinou007/Aizgere/main/version.json",
     },
     "workspace": {
         "base_dir": str(DEFAULT_WORKSPACE_BASE),
@@ -121,6 +122,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "mute_ai": "²+f6",
         "toggle_window": "ctrl+alt+w",
         "open_settings": "ctrl+alt+p",
+        "open_history": "ctrl+alt+h",
+        "toggle_hud": "ctrl+alt+m",
+        "copy_last": "ctrl+shift+c",
         "clear_history": "ctrl+l",
         "push_to_talk": False,
     },

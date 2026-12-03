@@ -36,6 +36,7 @@ from PyQt6.QtCore import (
 )
 from PyQt6.QtGui import QAction, QCloseEvent, QColor, QDragEnterEvent, QDropEvent, QFontMetrics, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
+    QApplication,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -57,12 +58,14 @@ from app.core.cli_auth import (
     get_account_display_and_credits,
     list_all_account_model_choices,
     model_supports_effort,
+    query_quota_percentage_sync,
     verify_model_selection,
 )
 from app.core.cli_runner import get_backend
 from app.core.config import DEFAULT_WORKSPACE_BASE, config
 from app.core.i18n import t
 from app.core.logger import conversation_logger
+from app.core.win_taskbar import apply_win32_window_icons, update_windows_jump_list
 from app.ui.theme import apply_windows_acrylic, get_palette, svg_icon
 from app.ui.widgets import (
     AnimatedStack,
@@ -442,7 +445,9 @@ class VoicePopup(QMainWindow):
 
     status_changed = pyqtSignal(str)
     shortcuts_updated = pyqtSignal()
+    history_changed = pyqtSignal()
     _sig_quick_choices = pyqtSignal(list)
+    _sig_quota_updated = pyqtSignal(str)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -480,6 +485,7 @@ class VoicePopup(QMainWindow):
         self._mini_pill = MiniVoicePill()
         self._mini_pill.stop_clicked.connect(self.stop_speaking)
         self._sig_quick_choices.connect(self._apply_quick_choices)
+        self._sig_quota_updated.connect(self._apply_quota_text)
 
         init_session_workspace()
 
@@ -581,11 +587,6 @@ class VoicePopup(QMainWindow):
         top_bar.addWidget(self._brand_lbl)
         top_bar.addStretch()
 
-        self._quota_top_lbl = QLabel()
-        self._quota_top_lbl.setObjectName("muted")
-        self._quota_top_lbl.setStyleSheet("font-size: 11px; padding: 2px 8px;")
-        top_bar.addWidget(self._quota_top_lbl)
-
         self._btn_history = _HoverIconBtn("book", 16)
         self._btn_history.clicked.connect(self._open_history_menu)
         top_bar.addWidget(self._btn_history)
@@ -665,10 +666,10 @@ class VoicePopup(QMainWindow):
         model_row.setSpacing(8)
 
         self._cmb_quick_model = QComboBox()
+        self._cmb_quick_model.setObjectName("quick_model_cmb")
         self._cmb_quick_model.setMinimumWidth(200)
         self._cmb_quick_model.setMaximumWidth(340)
         self._cmb_quick_model.setFixedHeight(28)
-        self._cmb_quick_model.setStyleSheet("font-size: 12px; padding: 2px 26px 2px 8px;")
         self._cmb_quick_model.currentIndexChanged.connect(self._on_quick_model_changed)
         model_row.addWidget(self._cmb_quick_model)
 
@@ -793,7 +794,8 @@ class VoicePopup(QMainWindow):
         conversation_logger.log_event("BACKEND", f"Quick model -> {bname}:{val} (effort={eff_val or 'fixed'})")
 
         _, pct_txt = get_account_display_and_credits(bname)
-        self._credit_lbl.setText(pct_txt)
+        self._apply_quota_text(pct_txt)
+        self._refresh_quota_async(force=True)
 
         def _bg_verify() -> None:
             ok, _eff, msg = verify_model_selection(bname, val)
@@ -823,10 +825,9 @@ class VoicePopup(QMainWindow):
         backend_name = config.get("backend", "active", default="antigravity")
         _, pct_txt = get_account_display_and_credits(backend_name)
         show_q = bool(config.get("ui", "show_quota", default=True))
-        self._credit_lbl.setText(pct_txt if show_q else "")
+        self._credit_lbl.setText(f"{t('main.quota_label')}: {pct_txt}" if (show_q and pct_txt) else "")
         self._credit_lbl.setVisible(show_q)
-        self._quota_top_lbl.setText(f"{t('main.quota_label')}: {pct_txt}" if (show_q and pct_txt) else "")
-        self._quota_top_lbl.setVisible(show_q and bool(pct_txt))
+        self._refresh_quota_async()
 
         self._populate_quick_selectors()
 
@@ -970,6 +971,57 @@ class VoicePopup(QMainWindow):
         anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._pulse_anim = anim
         anim.start()
+
+    def _apply_quota_text(self, pct_txt: str) -> None:
+        show_q = bool(config.get("ui", "show_quota", default=True))
+        self._credit_lbl.setVisible(show_q)
+        if show_q and pct_txt:
+            self._credit_lbl.setText(f"{t('main.quota_label')}: {pct_txt}")
+
+    def _refresh_quota_async(self, force: bool = False) -> None:
+        bname = config.get("backend", "active", default="antigravity")
+
+        def _bg() -> None:
+            q = query_quota_percentage_sync(bname, force=force)
+            if q:
+                self._sig_quota_updated.emit(q)
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _refresh_jump_list_async(self) -> None:
+        def _bg() -> None:
+            convs = conversation_logger.list_conversations(limit=8)
+            cwd = str(config.get("workspace", "current_dir", default=""))
+            ico = str(ASSETS_DIR / "icon.ico")
+            update_windows_jump_list(convs, active_dir=cwd, ico_path=ico)
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        try:
+            apply_win32_window_icons(int(self.winId()), ASSETS_DIR / "icon.ico")
+        except Exception:
+            pass
+
+    def open_history_menu(self) -> None:
+        if not self.isVisible():
+            self.show_with_animation()
+        self.show_chat()
+        self._open_history_menu()
+
+    def toggle_hud(self) -> None:
+        if self._mini_pill.isVisible():
+            self._mini_pill.hide()
+        else:
+            self._mini_pill.set_state("listening" if self._status == "listening" else "speaking")
+
+    def copy_last_response(self) -> None:
+        for b in reversed(self._bubbles):
+            if not getattr(b, "_is_user", True):
+                QApplication.clipboard().setText(b.text())
+                self.show_toast(t("app.name"), t("main.copy"))
+                return
 
     def _open_history_menu(self) -> None:
         menu = QMenu(self)
@@ -1182,9 +1234,10 @@ class VoicePopup(QMainWindow):
             bname = config.get("backend", "active", default="antigravity")
             _, pct_txt = get_account_display_and_credits(bname)
             conversation_logger.save_conversation_message(self._conv_id, "assistant", full_text, backend=bname, quota=pct_txt)
-            show_q = bool(config.get("ui", "show_quota", default=True))
-            self._credit_lbl.setText(pct_txt if show_q else "")
-            self._quota_top_lbl.setText(f"{t('main.quota_label')}: {pct_txt}" if (show_q and pct_txt) else "")
+            self._apply_quota_text(pct_txt)
+            self._refresh_quota_async(force=True)
+            self._refresh_jump_list_async()
+            self.history_changed.emit()
             if self._headless_mode and not self.isVisible():
                 self._mini_pill.set_ai_text(full_text)
 

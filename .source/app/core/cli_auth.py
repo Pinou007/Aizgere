@@ -65,6 +65,44 @@ CLI_INSTALL_COMMANDS: dict[str, str] = {
 
 _AUTH_STATUS_CACHE: dict[str, tuple[bool, str]] = {}
 _CACHED_AGY_MODELS: list[str] = []
+_CACHED_QUOTA: dict[str, str] = {}
+
+
+def query_quota_percentage_sync(backend: str, force: bool = False) -> str:
+    """Query real account quota percentage (e.g. '73% (5h) • 89% (7j)' via `agy usage`)."""
+    if not force and backend in _CACHED_QUOTA:
+        return _CACHED_QUOTA[backend]
+    if backend == "antigravity":
+        exe = find_cli_executable("antigravity")
+        if exe:
+            try:
+                profs = account_manager.list_for_backend("antigravity")
+                env = build_isolated_env("antigravity", profs[0] if profs else None)
+                res = subprocess.run(
+                    [exe, "usage"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="ignore",
+                    env=env,
+                    timeout=8,
+                    creationflags=_no_window_flags(),
+                )
+                import re as _re
+                pcts = []
+                for line in (res.stdout or "").splitlines():
+                    m = _re.search(r"(\d{1,3})%", line)
+                    if m:
+                        low = line.lower()
+                        tag = "5h" if "five" in low else ("7j" if "week" in low else "")
+                        pcts.append(f"{m.group(1)}% ({tag})" if tag else f"{m.group(1)}%")
+                if pcts:
+                    val = " • ".join(pcts[:2])
+                    _CACHED_QUOTA[backend] = val
+                    return val
+            except Exception:
+                pass
+    return _CACHED_QUOTA.get(backend, "")
 
 
 def _no_window_flags() -> int:
@@ -423,19 +461,13 @@ def verify_model_selection(backend: str, model_id: str) -> tuple[bool, bool, str
     return (True, supports_eff, "OK")
 
 
-def get_account_display_and_credits(backend: str) -> tuple[str, str]:
-    if backend == "ollama":
-        tags = list_ollama_installed_models_sync()
-        if tags:
-            return ("Local (~8 Go RAM)", "Local actif")
-        return ("Ollama Local", "Modèle requis") if is_cli_installed("ollama") else ("Non installé", "À installer")
+def get_account_display_and_credits(backend: str, fetch_live: bool = False) -> tuple[str, str]:
     if not is_cli_installed(backend):
-        return ("Non installé", "À installer")
+        return ("", "--%")
     accs = account_manager.list_for_backend(backend)
-    if accs:
-        ident = accs[0].email or f"{backend.capitalize()}"
-        return (ident, "Connecté")
-    return (f"{backend.capitalize()} CLI", "Prêt")
+    ident = accs[0].email if (accs and accs[0].email) else f"{backend.capitalize()}"
+    quota = query_quota_percentage_sync(backend, force=fetch_live) if (fetch_live or backend in _CACHED_QUOTA) else _CACHED_QUOTA.get(backend, "")
+    return (ident, quota or ("--%" if not accs else "100%"))
 
 
 def _pretty_model_label(backend: str, model_id: str) -> tuple[str, str]:

@@ -61,9 +61,10 @@ from app.core.logger import conversation_logger
 from app.core.stt import MicTester
 from app.core.tts import _parse_volume_pct, list_voices_for_engine, tts_player
 from app.core.updater import check_for_updates, download_and_launch_installer
-from app.ui.theme import THEME_KEYS, apply_theme, get_palette, svg_icon
+from app.ui.theme import THEME_KEYS, _THEME_ALIASES, apply_theme, get_palette, svg_icon
 from app.ui.widgets import (
     AnimatedStack,
+    HudPositionGrid,
     InlineAIProviderCard,
     KeycapShortcutWidget,
     ToggleSwitch,
@@ -214,11 +215,13 @@ class SettingsView(QWidget):
 
         nav_specs = [
             ("sliders", "settings.tab.general", self._build_general_page()),
+            ("palette", "settings.tab.appearance", self._build_appearance_page()),
             ("keyboard", "settings.tab.shortcuts", self._build_shortcuts_page()),
             ("cpu", "settings.tab.ai", self._build_ai_page()),
             ("mic", "settings.tab.audio", self._build_audio_page()),
             ("volume", "settings.tab.tts", self._build_tts_page()),
             ("file-text", "settings.tab.log", self._build_log_page()),
+            ("shield", "settings.tab.terms", self._build_terms_page()),
             ("book", "settings.tab.sources", self._build_credits_page()),
         ]
 
@@ -282,10 +285,16 @@ class SettingsView(QWidget):
                 btn.setIcon(svg_icon(icon_name, p["accent"] if idx == index else p["text"], 16))
             conversation_logger.log_event("NAV", f"Settings tab -> {self._nav_buttons[index][2]}")
         self._pages.setCurrentIndexAnimated(index)
-        if index == 5:  # Log tab
+        if index == 6:  # Log tab
             self._populate_conv_history()
             self._populate_log_files()
             self._refresh_logs_view()
+
+    def select_page_by_key(self, tab_key: str) -> None:
+        for idx, (_btn, _ic, key) in enumerate(self._nav_buttons):
+            if key == tab_key:
+                self.select_page(idx)
+                return
 
     def _wrap_scroll(self, page: QWidget) -> QScrollArea:
         page.setObjectName("scroll_page")
@@ -350,6 +359,111 @@ class SettingsView(QWidget):
         ic_row.addLayout(txt, 1)
         layout.addWidget(info_card)
 
+        gen_box = QGroupBox(t("settings.tab.general"))
+        form = QFormLayout(gen_box)
+        form.setSpacing(12)
+        self._form_layouts.append(form)
+
+        self._chk_startup = ToggleSwitch(t("general.startup"))
+        self._chk_startup.toggled.connect(self._on_startup_toggled)
+        form.addRow("", self._chk_startup)
+
+        self._chk_start_minimized = ToggleSwitch(t("general.start_minimized"))
+        self._chk_start_minimized.toggled.connect(lambda v: self._auto_save("general", "start_minimized", v))
+        form.addRow("", self._chk_start_minimized)
+
+        self._cmb_hud_screen = QComboBox()
+        self._cmb_hud_screen.addItem(t("general.hud_screen_primary"), "primary")
+        for idx, scr in enumerate(QApplication.screens()):
+            geo = scr.geometry()
+            self._cmb_hud_screen.addItem(f"{scr.name() or f'Screen {idx + 1}'} ({geo.width()}x{geo.height()})", str(idx))
+        self._cmb_hud_screen.currentIndexChanged.connect(
+            lambda: self._auto_save("ui", "hud_screen", self._cmb_hud_screen.currentData() or "primary")
+        )
+        form.addRow(self._icon_label_row("sliders", t("general.hud_screen"), bold=True), self._cmb_hud_screen)
+
+        btn_onboarding = QPushButton(t("general.relaunch_onboarding"))
+        btn_onboarding.setIcon(svg_icon("sparkles", p["text"], 15))
+        btn_onboarding.clicked.connect(self.onboarding_requested.emit)
+        form.addRow("", btn_onboarding)
+        layout.addWidget(gen_box)
+
+        # Workspace & Permissions Box (portable AizgereData default)
+        ws_box = QGroupBox("Dossier de travail et Autorisations")
+        ws_form = QFormLayout(ws_box)
+        ws_form.setSpacing(12)
+        self._form_layouts.append(ws_form)
+
+        ws_row = QHBoxLayout()
+        self._txt_base_dir = QLineEdit()
+        self._txt_base_dir.editingFinished.connect(
+            lambda: self._auto_save("workspace", "base_dir", self._txt_base_dir.text().strip())
+        )
+        ws_row.addWidget(self._txt_base_dir, 1)
+        btn_browse = QPushButton("Parcourir")
+        btn_browse.clicked.connect(self._pick_base_dir)
+        ws_row.addWidget(btn_browse)
+        ws_form.addRow("Dossier de base :", ws_row)
+
+        self._chk_session_dir = ToggleSwitch(t("workspace.auto_session_dir"))
+        self._chk_session_dir.toggled.connect(lambda v: self._auto_save("workspace", "auto_create_session_dir", v))
+        ws_form.addRow("", self._chk_session_dir)
+
+        self._chk_admin_mode = ToggleSwitch(t("workspace.admin_mode"))
+        self._chk_admin_mode.toggled.connect(lambda v: self._auto_save("workspace", "admin_mode", v))
+        ws_form.addRow("", self._chk_admin_mode)
+
+        self._chk_run_as_admin = ToggleSwitch(t("workspace.run_as_admin"))
+        self._chk_run_as_admin.toggled.connect(self._on_run_as_admin_toggled)
+        ws_form.addRow("", self._chk_run_as_admin)
+        layout.addWidget(ws_box)
+
+        # Updates & Maintenance
+        upd_box = QGroupBox(t("general.updates"))
+        upd_l = QVBoxLayout(upd_box)
+        self._chk_auto_update = ToggleSwitch(t("general.auto_update"))
+        self._chk_auto_update.toggled.connect(lambda v: self._auto_save("general", "auto_update", v))
+        upd_l.addWidget(self._chk_auto_update)
+
+        upd_row = QHBoxLayout()
+        self._lbl_update_status = QLabel(t("app.version_label", version=APP_VERSION))
+        self._lbl_update_status.setObjectName("muted")
+        upd_row.addWidget(self._lbl_update_status, 1)
+        self._btn_check_update = QPushButton(t("general.check_updates"))
+        self._btn_check_update.setIcon(svg_icon("refresh", p["text"], 15))
+        self._btn_check_update.clicked.connect(self._on_check_updates)
+        upd_row.addWidget(self._btn_check_update)
+        upd_l.addLayout(upd_row)
+
+        btn_repair = QPushButton(t("general.repair_uninstall"))
+        btn_repair.setIcon(svg_icon("settings", p["text"], 15))
+        btn_repair.clicked.connect(self._launch_repair_uninstaller)
+        upd_l.addWidget(btn_repair)
+        layout.addWidget(upd_box)
+
+        layout.addStretch()
+        return w
+
+    def _launch_repair_uninstaller(self) -> None:
+        from app.core.config import APP_ROOT_DIR
+        for name in ("Aizgere-Uninstall.exe", "Aizgere-Setup.exe"):
+            cand = APP_ROOT_DIR / name
+            if cand.exists():
+                subprocess.Popen([str(cand), "--repair"])
+                return
+        webbrowser.open("https://github.com/Pinou007/Aizgere/releases/latest")
+
+    # ------------------------------------------------------------------
+    # Page 2: Apparence (Langue, Thèmes Clairs/Sombres, Acrylique & Grille HUD)
+    # ------------------------------------------------------------------
+
+    def _build_appearance_page(self) -> QWidget:
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(24, 18, 24, 18)
+        layout.setSpacing(18)
+        self._page_layouts.append(layout)
+
         app_box = QGroupBox(t("general.appearance"))
         form = QFormLayout(app_box)
         form.setSpacing(12)
@@ -405,94 +519,15 @@ class SettingsView(QWidget):
         self._chk_dyslexic.toggled.connect(lambda v: self._auto_save("general", "open_dyslexic", v, retheme=True))
         form.addRow("", self._chk_dyslexic)
 
-        self._chk_startup = ToggleSwitch(t("general.startup"))
-        self._chk_startup.toggled.connect(self._on_startup_toggled)
-        form.addRow("", self._chk_startup)
-
-        self._chk_start_minimized = ToggleSwitch(t("general.start_minimized"))
-        self._chk_start_minimized.toggled.connect(lambda v: self._auto_save("general", "start_minimized", v))
-        form.addRow("", self._chk_start_minimized)
-
         self._chk_show_quota = ToggleSwitch(t("general.show_quota"))
         self._chk_show_quota.toggled.connect(lambda v: self._auto_save("ui", "show_quota", v))
         form.addRow("", self._chk_show_quota)
 
-        self._cmb_hud_screen = QComboBox()
-        self._cmb_hud_screen.addItem(t("general.hud_screen_primary"), "primary")
-        for idx, scr in enumerate(QApplication.screens()):
-            geo = scr.geometry()
-            self._cmb_hud_screen.addItem(f"{scr.name() or f'Screen {idx + 1}'} ({geo.width()}x{geo.height()})", str(idx))
-        self._cmb_hud_screen.currentIndexChanged.connect(
-            lambda: self._auto_save("ui", "hud_screen", self._cmb_hud_screen.currentData() or "primary")
-        )
-        form.addRow(self._icon_label_row("sliders", t("general.hud_screen"), bold=True), self._cmb_hud_screen)
+        self._hud_grid = HudPositionGrid(str(config.get("ui", "hud_position", default="top_center")))
+        self._hud_grid.position_changed.connect(lambda pos: self._auto_save("ui", "hud_position", pos))
+        form.addRow(self._icon_label_row("sliders", t("general.hud_position"), bold=True), self._hud_grid)
 
-        self._cmb_hud_pos = QComboBox()
-        for pos_key in (
-            "top_left", "top_center", "top_right",
-            "middle_left", "middle_center", "middle_right",
-            "bottom_left", "bottom_center", "bottom_right",
-        ):
-            self._cmb_hud_pos.addItem(t(f"general.hud_pos.{pos_key}"), pos_key)
-        self._cmb_hud_pos.currentIndexChanged.connect(
-            lambda: self._auto_save("ui", "hud_position", self._cmb_hud_pos.currentData() or "top_center")
-        )
-        form.addRow(self._icon_label_row("sliders", t("general.hud_position"), bold=True), self._cmb_hud_pos)
-
-        btn_onboarding = QPushButton(t("general.relaunch_onboarding"))
-        btn_onboarding.setIcon(svg_icon("sparkles", p["text"], 15))
-        btn_onboarding.clicked.connect(self.onboarding_requested.emit)
-        form.addRow("", btn_onboarding)
         layout.addWidget(app_box)
-
-        # Workspace & Permissions Box (portable AiVoiceData default)
-        ws_box = QGroupBox("Dossier de travail et Autorisations")
-        ws_form = QFormLayout(ws_box)
-        ws_form.setSpacing(12)
-        self._form_layouts.append(ws_form)
-
-        ws_row = QHBoxLayout()
-        self._txt_base_dir = QLineEdit()
-        self._txt_base_dir.editingFinished.connect(
-            lambda: self._auto_save("workspace", "base_dir", self._txt_base_dir.text().strip())
-        )
-        ws_row.addWidget(self._txt_base_dir, 1)
-        btn_browse = QPushButton("Parcourir")
-        btn_browse.clicked.connect(self._pick_base_dir)
-        ws_row.addWidget(btn_browse)
-        ws_form.addRow("Dossier de base :", ws_row)
-
-        self._chk_session_dir = ToggleSwitch(t("workspace.auto_session_dir"))
-        self._chk_session_dir.toggled.connect(lambda v: self._auto_save("workspace", "auto_create_session_dir", v))
-        ws_form.addRow("", self._chk_session_dir)
-
-        self._chk_admin_mode = ToggleSwitch(t("workspace.admin_mode"))
-        self._chk_admin_mode.toggled.connect(lambda v: self._auto_save("workspace", "admin_mode", v))
-        ws_form.addRow("", self._chk_admin_mode)
-
-        self._chk_run_as_admin = ToggleSwitch(t("workspace.run_as_admin"))
-        self._chk_run_as_admin.toggled.connect(self._on_run_as_admin_toggled)
-        ws_form.addRow("", self._chk_run_as_admin)
-        layout.addWidget(ws_box)
-
-        # Updates
-        upd_box = QGroupBox(t("general.updates"))
-        upd_l = QVBoxLayout(upd_box)
-        self._chk_auto_update = ToggleSwitch(t("general.auto_update"))
-        self._chk_auto_update.toggled.connect(lambda v: self._auto_save("general", "auto_update", v))
-        upd_l.addWidget(self._chk_auto_update)
-
-        upd_row = QHBoxLayout()
-        self._lbl_update_status = QLabel(t("app.version_label", version=APP_VERSION))
-        self._lbl_update_status.setObjectName("muted")
-        upd_row.addWidget(self._lbl_update_status, 1)
-        self._btn_check_update = QPushButton(t("general.check_updates"))
-        self._btn_check_update.setIcon(svg_icon("refresh", p["text"], 15))
-        self._btn_check_update.clicked.connect(self._on_check_updates)
-        upd_row.addWidget(self._btn_check_update)
-        upd_l.addLayout(upd_row)
-        layout.addWidget(upd_box)
-
         layout.addStretch()
         return w
 
@@ -688,6 +723,9 @@ class SettingsView(QWidget):
             ("mute_ai", "shortcuts.mute_ai", "²+f6"),
             ("toggle_window", "shortcuts.toggle_window", "ctrl+alt+w"),
             ("open_settings", "shortcuts.open_settings", "ctrl+alt+p"),
+            ("open_history", "shortcuts.open_history", "ctrl+alt+h"),
+            ("toggle_hud", "shortcuts.toggle_hud", "ctrl+alt+m"),
+            ("copy_last", "shortcuts.copy_last", "ctrl+shift+c"),
             ("clear_history", "shortcuts.clear_history", "ctrl+l"),
         ]
         self._shortcut_widgets: dict[str, KeycapShortcutWidget] = {}
@@ -1140,6 +1178,14 @@ class SettingsView(QWidget):
         btn_ref.setIcon(svg_icon("refresh", p["text"], 15))
         btn_ref.clicked.connect(lambda: (self._populate_log_files(), self._refresh_logs_view()))
         btn_row.addWidget(btn_ref)
+
+        self._btn_report_bug = QPushButton(t("log.report_bug"))
+        self._btn_report_bug.setObjectName("primary")
+        self._btn_report_bug.setIcon(svg_icon("shield", "#FFFFFF", 15))
+        self._btn_report_bug.clicked.connect(
+            lambda: webbrowser.open("https://github.com/Pinou007/Aizgere/issues/new?template=bug_report.md")
+        )
+        btn_row.addWidget(self._btn_report_bug)
         layout.addLayout(btn_row)
 
         layout.addWidget(QLabel(t("log.recent")))
@@ -1218,19 +1264,84 @@ class SettingsView(QWidget):
             subprocess.Popen(["xdg-open", str(log_dir)])
 
     _UPDATED_CREDITS_TEXT = (
-        "Aizgere v2.0.0 — Développé par Pinou007 avec l'assistance de l'IA.\n\n"
+        "Aizgere v2.1.0 — Développé par Pinou007 avec l'assistance de l'IA.\n\n"
         "Architecture modulaire 100% portable (AizgereData/) :\n"
-        "• Interface & Design : Python 3 + PyQt6, chat transparent sans cadre, HUD flottant multi-écrans (9 positions) & Acrylique Windows natif\n"
-        "• Thèmes : Auto, Clair, Sombre, OLED, Nord, Minuit, Sépia, Ardoise, Forêt, Aurore, Océan & Ivoire\n"
-        "• Polices & Icônes : Plus Jakarta Sans, OpenDyslexic, Boxicons (MIT) & Lobe Icons (fournisseurs IA)\n"
+        "• Interface & Design : Python 3 + PyQt6, chat transparent sans cadre, HUD flottant multi-écrans (grille 3×3) & Acrylique Windows natif\n"
+        "• Thèmes : Clairs & Sombres appariés (Auto, Très Clair, Très Sombre OLED, Nord, Aurore, Océan, Sépia, Ardoise, Forêt, Lavande, Minuit & Ivoire)\n"
+        "• Langues & Accessibilité : 44 langues intégrées, Plus Jakarta Sans & mode OpenDyslexic\n"
         "• Reconnaissance vocale (STT) : Google Speech Recognition, Vosk Neural Streaming (local), faster-whisper (local) & Windows Speech\n"
         "• Synthèse vocale (TTS) : Microsoft Edge Neural, Windows SAPI5 (hors ligne) & Google TTS\n"
         "• Backends IA : Google Antigravity CLI (agy) & Anthropic Claude CLI (claude)\n"
-        "• Raccourcis globaux : Capture multi-périphériques (clavier dont ²+F1..F6 & boutons souris)\n"
+        "• Intégration Windows : Icône EXE/barre des tâches dédiée, Jump List native & assistant d'installation/réparation/désinstallation\n"
         "• Contact : contact@pinou007.fr — Open Source (usage commercial soumis à autorisation)"
     )
 
+    def _build_terms_page(self) -> QWidget:
+        p = get_palette()
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(24, 18, 24, 18)
+        layout.setSpacing(14)
+        self._page_layouts.append(layout)
+
+        self._terms_title = QLabel(t("terms.title"))
+        self._terms_title.setObjectName("section_title")
+        layout.addWidget(self._terms_title)
+
+        card_aiz = QFrame()
+        card_aiz.setObjectName("card")
+        ca_l = QVBoxLayout(card_aiz)
+        ca_l.setContentsMargins(18, 16, 18, 16)
+        ca_l.setSpacing(8)
+        ca_hdr = QLabel(f"<b>{t('terms.aizgere_title')}</b>")
+        ca_hdr.setStyleSheet("background: transparent; border: none;")
+        ca_l.addWidget(ca_hdr)
+
+        doc_path = Path(__file__).resolve().parents[3] / ".documentation" / "CONDITIONS_UTILISATION_RGPD.md"
+        terms_text = (
+            doc_path.read_text(encoding="utf-8", errors="ignore")
+            if doc_path.exists()
+            else (
+                "Aizgere (Pinou007) — Open Source sans collecte de données (RGPD). "
+                "Utilisation commerciale interdite sans accord préalable à contact@pinou007.fr."
+            )
+        )
+        terms_view = QPlainTextEdit(terms_text)
+        terms_view.setReadOnly(True)
+        terms_view.setFixedHeight(230)
+        ca_l.addWidget(terms_view)
+
+        btn_open_doc = QPushButton(t("terms.open_full_doc"))
+        btn_open_doc.setIcon(svg_icon("file-text", p["text"], 15))
+        btn_open_doc.clicked.connect(lambda: webbrowser.open("https://github.com/Pinou007/Aizgere/blob/main/.documentation/CONDITIONS_UTILISATION_RGPD.md"))
+        ca_l.addWidget(btn_open_doc, alignment=Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(card_aiz)
+
+        card_3p = QFrame()
+        card_3p.setObjectName("card")
+        c3_l = QVBoxLayout(card_3p)
+        c3_l.setContentsMargins(18, 16, 18, 16)
+        c3_l.setSpacing(8)
+        c3_hdr = QLabel(f"<b>{t('terms.third_party_title')}</b>")
+        c3_hdr.setStyleSheet("background: transparent; border: none;")
+        c3_l.addWidget(c3_hdr)
+
+        third_party_items = (
+            "• Google Antigravity CLI (agy) — Soumis aux conditions de service et limites de quota Google Antigravity.\n"
+            "• Anthropic Claude Code CLI (claude) — Soumis aux Conditions d'utilisation et règles d'usage Anthropic.\n"
+            "• Reconnaissance & Synthèse vocale (Google Speech, Edge Neural, Google TTS, Windows SAPI5, Vosk, faster-whisper) — Soumis à leurs licences et conditions respectives.\n"
+            "• Interface & Assets : PyQt6 (GPL/LGPL), Plus Jakarta Sans (SIL OFL), OpenDyslexic (SIL OFL), Boxicons (MIT)."
+        )
+        lbl_3p = QLabel(third_party_items)
+        lbl_3p.setWordWrap(True)
+        lbl_3p.setStyleSheet("line-height: 1.5; background: transparent; border: none;")
+        c3_l.addWidget(lbl_3p)
+        layout.addWidget(card_3p)
+        layout.addStretch()
+        return w
+
     def _build_credits_page(self) -> QWidget:
+        p = get_palette()
         w = QWidget()
         layout = QVBoxLayout(w)
         layout.setContentsMargins(24, 18, 24, 18)
@@ -1240,6 +1351,51 @@ class SettingsView(QWidget):
         self._credits_title = QLabel(t("credits.title"))
         self._credits_title.setObjectName("section_title")
         layout.addWidget(self._credits_title)
+
+        hero = QFrame()
+        hero.setObjectName("card")
+        hl = QHBoxLayout(hero)
+        hl.setContentsMargins(20, 18, 20, 18)
+        hl.setSpacing(16)
+        logo = QLabel()
+        lp = ASSETS_DIR / "icon.png"
+        if lp.exists():
+            logo.setPixmap(QPixmap(str(lp)).scaled(64, 64, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        hl.addWidget(logo)
+        htxt = QVBoxLayout()
+        htxt.addWidget(QLabel(f"<span style='font-size:18px;font-weight:700;'>{t('app.name')}</span>  •  <span style='color:{p['accent']};font-weight:700;'>v{APP_VERSION}</span>"))
+        sub = QLabel("Créé par Pinou007 avec l'assistance de l'IA  •  contact@pinou007.fr")
+        sub.setObjectName("muted")
+        sub.setWordWrap(True)
+        htxt.addWidget(sub)
+        hl.addLayout(htxt, 1)
+
+        btn_sup = QPushButton(t("footer.support"))
+        btn_sup.setObjectName("primary")
+        btn_sup.setIcon(svg_icon("heart", "#FFFFFF", 15))
+        btn_sup.clicked.connect(lambda: (conversation_logger.log_event("UI", "Credits Support click"), webbrowser.open(PAYPAL_URL)))
+        hl.addWidget(btn_sup)
+        layout.addWidget(hero)
+
+        soc_card = QFrame()
+        soc_card.setObjectName("card")
+        sl = QVBoxLayout(soc_card)
+        sl.setContentsMargins(20, 14, 20, 14)
+        sl.setSpacing(10)
+        sl.addWidget(QLabel(f"<b>{t('credits.socials')}</b>"))
+        soc_btns = QHBoxLayout()
+        soc_btns.setSpacing(8)
+        self._credits_social_buttons: list[tuple[QPushButton, str]] = []
+        for icon_key, tip, url in SOCIAL_LINKS:
+            sb = QPushButton(tip)
+            sb.setIcon(svg_icon(icon_key, p["text"], 15))
+            sb.clicked.connect(lambda _, u=url, k=icon_key: (conversation_logger.log_event("UI", f"Credits social {k}"), webbrowser.open(u)))
+            self._credits_social_buttons.append((sb, icon_key))
+            soc_btns.addWidget(sb)
+        soc_card_wrap = QWidget()
+        soc_card_wrap.setLayout(soc_btns)
+        sl.addWidget(soc_card_wrap)
+        layout.addWidget(soc_card)
 
         card = QFrame()
         card.setObjectName("card")
@@ -1264,7 +1420,9 @@ class SettingsView(QWidget):
             idx = self._cmb_lang.findData(config.get("general", "language", default="en"))
             if idx >= 0:
                 self._cmb_lang.setCurrentIndex(idx)
-            idx = self._cmb_theme.findData(config.get("general", "theme", default="auto"))
+            theme_val = str(config.get("general", "theme", default="auto"))
+            theme_val = _THEME_ALIASES.get(theme_val, theme_val)
+            idx = self._cmb_theme.findData(theme_val)
             if idx >= 0:
                 self._cmb_theme.setCurrentIndex(idx)
             self._chk_acrylic.setChecked(bool(config.get("general", "acrylic", default=True)))
@@ -1284,9 +1442,7 @@ class SettingsView(QWidget):
             idx = self._cmb_hud_screen.findData(str(config.get("ui", "hud_screen", default="primary")))
             if idx >= 0:
                 self._cmb_hud_screen.setCurrentIndex(idx)
-            idx = self._cmb_hud_pos.findData(str(config.get("ui", "hud_position", default="top_center")))
-            if idx >= 0:
-                self._cmb_hud_pos.setCurrentIndex(idx)
+            self._hud_grid.set_position(str(config.get("ui", "hud_position", default="top_center")))
             self._chk_auto_update.setChecked(bool(config.get("general", "auto_update", default=True)))
 
             self._txt_base_dir.setText(str(config.get("workspace", "base_dir", default=str(DEFAULT_WORKSPACE_BASE))))
@@ -1359,11 +1515,22 @@ class SettingsView(QWidget):
             btn.setIcon(svg_icon(icon_name, p["accent"] if btn.isChecked() else p["text"], 16))
         for sbtn, key in self._social_buttons:
             sbtn.setIcon(svg_icon(key, p["text"], 15))
+        for csbtn, key in getattr(self, "_credits_social_buttons", []):
+            csbtn.setIcon(svg_icon(key, p["text"], 15))
         self._btn_support.setText("" if is_rail else t("footer.support"))
         self._btn_support.setToolTip(t("footer.support"))
         self._btn_support.setIcon(svg_icon("heart", p["accent"], 15))
         self._footer_info.setText(f"<b>{t('app.name')}</b>  •  {t('app.version_label', version=APP_VERSION)}")
         self._credits_title.setText(t("credits.title"))
         self._credits_body.setText(self._UPDATED_CREDITS_TEXT)
+        if hasattr(self, "_terms_title"):
+            self._terms_title.setText(t("terms.title"))
+        if hasattr(self, "_cmb_theme"):
+            for i in range(self._cmb_theme.count()):
+                tk = self._cmb_theme.itemData(i)
+                if tk:
+                    self._cmb_theme.setItemText(i, t(f"general.theme.{tk}"))
+        if hasattr(self, "_hud_grid"):
+            self._hud_grid.update()
         for c in self._ai_cards:
             c.refresh_state()

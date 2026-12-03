@@ -204,6 +204,105 @@ class _SwitchPill(QWidget):
         painter.end()
 
 
+class HudPositionGrid(QWidget):
+    """Interactive miniature screen square to pick any of the 9 HUD positions visually on hover/click."""
+
+    position_changed = pyqtSignal(str)
+
+    _POSITIONS = [
+        ("top_left", 0, 0), ("top_center", 0, 1), ("top_right", 0, 2),
+        ("middle_left", 1, 0), ("middle_center", 1, 1), ("middle_right", 1, 2),
+        ("bottom_left", 2, 0), ("bottom_center", 2, 1), ("bottom_right", 2, 2),
+    ]
+
+    def __init__(self, current_pos: str = "top_center", parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        from app.core.i18n import t as _t
+        self._t = _t
+        self._current = current_pos or "top_center"
+        self._hovered: Optional[str] = None
+        self.setMouseTracking(True)
+        self.setFixedSize(224, 154)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def current_position(self) -> str:
+        return self._current
+
+    def set_position(self, pos_key: str) -> None:
+        self._current = pos_key or "top_center"
+        self.update()
+
+    def _screen_rect(self) -> QRectF:
+        return QRectF(4.0, 4.0, float(self.width() - 8), 122.0)
+
+    def _cell_for_point(self, pt) -> Optional[str]:
+        sr = self._screen_rect()
+        if not sr.contains(pt):
+            return None
+        col = min(2, max(0, int((pt.x() - sr.left()) / (sr.width() / 3.0))))
+        row = min(2, max(0, int((pt.y() - sr.top()) / (sr.height() / 3.0))))
+        for key, r, c in self._POSITIONS:
+            if r == row and c == col:
+                return key
+        return None
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        hit = self._cell_for_point(event.position())
+        if hit != self._hovered:
+            self._hovered = hit
+            self.update()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hovered = None
+        self.update()
+        super().leaveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            hit = self._cell_for_point(event.position())
+            if hit:
+                self._current = hit
+                self.position_changed.emit(hit)
+                self.update()
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event) -> None:
+        p = get_palette()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        sr = self._screen_rect()
+        painter.setPen(QColor(p["border"]))
+        painter.setBrush(QColor(p["surface"]))
+        painter.drawRoundedRect(sr, 8.0, 8.0)
+
+        cw = (sr.width() - 16.0) / 3.0
+        ch = (sr.height() - 16.0) / 3.0
+        for key, r, c in self._POSITIONS:
+            rx = sr.left() + 8.0 + c * cw + 4.0
+            ry = sr.top() + 8.0 + r * ch + 4.0
+            cell = QRectF(rx, ry, cw - 8.0, ch - 8.0)
+            is_sel = key == self._current
+            is_hov = key == self._hovered
+            if is_sel:
+                painter.setPen(QColor(p["accent"]))
+                painter.setBrush(QColor(p["accent"]))
+            elif is_hov:
+                painter.setPen(QColor(p["accent"]))
+                painter.setBrush(QColor(p["accent_soft"]))
+            else:
+                painter.setPen(QColor(p["border"]))
+                painter.setBrush(QColor(p["surface_alt"]))
+            painter.drawRoundedRect(cell, 5.0, 5.0)
+
+        active_key = self._hovered or self._current
+        lbl_txt = self._t(f"general.hud_pos.{active_key}")
+        painter.setPen(QColor(p["text_muted"] if not self._hovered else p["accent"]))
+        painter.drawText(QRectF(0.0, sr.bottom() + 4.0, float(self.width()), 24.0), Qt.AlignmentFlag.AlignCenter, lbl_txt)
+        painter.end()
+
+
 class ToggleSwitch(QWidget):
     """Android-style toggle switch with word-wrapping label (drop-in QCheckBox replacement)."""
 

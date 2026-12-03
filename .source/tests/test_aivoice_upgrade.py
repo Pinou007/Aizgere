@@ -33,7 +33,7 @@ def test_transparent_orange_logo_themes_and_all_23_languages_complete():
     from app.core.i18n import i18n, t
     from app.ui.theme import THEME_KEYS, get_palette
 
-    assert APP_VERSION == "2.0.0"
+    assert APP_VERSION == "2.1.0"
     assert DATA_DIR.name == "AizgereData"
     assert detect_system_language() in SUPPORTED_LANG_CODES
     assert "Start-Sleep" in DEFAULT_PRE_PROMPT and "Aizgere" in DEFAULT_PRE_PROMPT
@@ -248,11 +248,11 @@ def test_ui_v8_visual_no_flicker_transparent_chat_and_defaults(qtbot):
     assert sv._cmb_mic.itemData(0) == "" and "défaut" in sv._cmb_mic.itemText(0).lower()
     assert sv._cmb_speaker.itemData(0) == "" and "défaut" in sv._cmb_speaker.itemText(0).lower()
 
-    sv.select_page(2)  # Connexion IA (single account)
+    sv.select_page_by_key("settings.tab.ai")  # Connexion IA (single account)
     qtbot.wait(220)
     win.grab().save(str(out_dir / "v8_light_settings_ai.png"))
 
-    sv.select_page(3)  # Audio
+    sv.select_page_by_key("settings.tab.audio")  # Audio
     qtbot.wait(220)
     win.grab().save(str(out_dir / "v8_light_settings_audio.png"))
 

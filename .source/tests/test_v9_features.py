@@ -254,11 +254,11 @@ def test_v9_theme_subpanel_hud_chat_onboarding_and_responsive_settings(qtbot, mo
         engines = [sv._cmb_tts_engine.itemData(i) for i in range(sv._cmb_tts_engine.count())]
         assert engines == ["edge", "sapi", "google"]
 
-        sv.select_page(0)
+        sv.select_page_by_key("settings.tab.general")
         qtbot.wait(110)
         win.grab().save(str(OUT_DIR / "v9_settings_general_compact.png"))
 
-        sv.select_page(2)
+        sv.select_page_by_key("settings.tab.ai")
         qtbot.wait(110)
         win.grab().save(str(OUT_DIR / "v9_settings_compact.png"))
     finally:

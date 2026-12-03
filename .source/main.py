@@ -164,20 +164,22 @@ def main() -> int:
 
     if sys.platform == "win32":
         try:
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Pinou007.Aizgere.Desktop.2.0")
+            from app.core.win_taskbar import APP_USER_MODEL_ID
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
         except Exception:
             pass
 
     app = QApplication(sys.argv)
     _install_crash_shield()
 
-    # Single-Instance IPC: if Aizgere is already running (e.g. minimized in tray), wake & un-minimize it!
+    # Single-Instance IPC: forward CLI flags (--show, --talk, --settings, --open-conv, --restart) or wake window
     _ipc_name = "Aizgere_SingleInstance_v2"
-    if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+    if os.environ.get("QT_QPA_PLATFORM") != "offscreen" and "--restart" not in sys.argv:
         probe = QLocalSocket()
         probe.connectToServer(_ipc_name)
         if probe.waitForConnected(250):
-            probe.write(b"SHOW\n")
+            payload = " ".join(sys.argv[1:]).strip() or "--show"
+            probe.write((payload + "\n").encode("utf-8", errors="ignore"))
             probe.flush()
             probe.waitForBytesWritten(250)
             probe.disconnectFromServer()
@@ -222,7 +224,51 @@ def main() -> int:
 
     popup = VoicePopup()
 
-    # Start Single-Instance IPC Server so Start Menu / double-click wakes & restores this window
+    def _restart_app() -> None:
+        global _CLEAN_EXIT
+        _CLEAN_EXIT = True
+        conversation_logger.end_session()
+        hotkey_mgr.stop()
+        tray.hide()
+        try:
+            args = ["--show"]
+            if getattr(sys, "frozen", False):
+                subprocess.Popen([sys.executable, *args])
+            else:
+                subprocess.Popen([sys.executable, str(Path(__file__).resolve()), *args])
+        except Exception:
+            pass
+        app.quit()
+
+    def _dispatch_cli_action(raw_args: list[str]) -> None:
+        if "--restart" in raw_args:
+            _restart_app()
+            return
+        if "--talk" in raw_args:
+            popup.trigger_voice()
+            return
+        if "--new-chat" in raw_args:
+            popup.show_with_animation()
+            popup.new_chat()
+            return
+        if "--settings" in raw_args:
+            show_settings_in_window()
+            return
+        if "--check-updates" in raw_args:
+            run_update_check(notify_always=True)
+            return
+        if "--open-conv" in raw_args:
+            try:
+                i = raw_args.index("--open-conv")
+                cid = raw_args[i + 1]
+                popup.show_with_animation()
+                popup.load_conversation(cid)
+                return
+            except Exception:
+                pass
+        popup.show_with_animation()
+
+    # Start Single-Instance IPC Server so Start Menu / Jump List / double-click wakes & runs requested action
     _ipc_server = None
     if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
         QLocalServer.removeServer(_ipc_name)
@@ -231,9 +277,10 @@ def main() -> int:
             def _on_ipc_conn() -> None:
                 sock = _ipc_server.nextPendingConnection()
                 if sock:
-                    sock.waitForReadyRead(150)
+                    sock.waitForReadyRead(180)
+                    msg = bytes(sock.readAll()).decode("utf-8", errors="ignore").strip()
                     sock.close()
-                    popup.show_with_animation()
+                    _dispatch_cli_action(msg.split())
             _ipc_server.newConnection.connect(_on_ipc_conn)
 
     def show_settings_in_window() -> None:
@@ -296,9 +343,13 @@ def main() -> int:
     tray.mute_toggled.connect(popup.toggle_mute)
     tray.open_settings_requested.connect(show_settings_in_window)
     tray.check_updates_requested.connect(lambda: run_update_check(notify_always=True))
+    tray.restart_requested.connect(_restart_app)
+    tray.open_folder_requested.connect(popup._open_working_folder)
+    tray.open_conversation_requested.connect(lambda cid: (popup.show_with_animation(), popup.load_conversation(cid)))
     tray.quit_requested.connect(quit_app)
 
     popup.status_changed.connect(tray.set_status)
+    popup.history_changed.connect(tray.refresh_labels)
 
     hotkey_mgr = HotkeyManager()
     hotkey_mgr.register_action("voice_input", lambda: dispatch_to_main(popup.trigger_voice))
@@ -309,8 +360,12 @@ def main() -> int:
     hotkey_mgr.register_action("mute_ai", lambda: dispatch_to_main(popup.toggle_mute))
     hotkey_mgr.register_action("toggle_window", lambda: dispatch_to_main(popup.toggle_visibility))
     hotkey_mgr.register_action("open_settings", lambda: dispatch_to_main(show_settings_in_window))
+    hotkey_mgr.register_action("open_history", lambda: dispatch_to_main(popup.open_history_menu))
+    hotkey_mgr.register_action("toggle_hud", lambda: dispatch_to_main(popup.toggle_hud))
+    hotkey_mgr.register_action("copy_last", lambda: dispatch_to_main(popup.copy_last_response))
     hotkey_mgr.register_action("clear_history", lambda: dispatch_to_main(popup.new_chat))
     QTimer.singleShot(150, hotkey_mgr.start)
+    QTimer.singleShot(700, popup._refresh_jump_list_async)
 
     popup.shortcuts_updated.connect(lambda: (hotkey_mgr.reload_shortcuts(), tray.refresh_labels()))
 
@@ -320,10 +375,13 @@ def main() -> int:
     if config.get("general", "auto_update", default=True):
         QTimer.singleShot(2000, lambda: run_update_check(notify_always=False))
 
-    # Start minimized by default (or open immediately if first run onboarding or --show requested)
+    # Start minimized by default unless first run, --show, or Jump List deep-link action requested
     first_run = not bool(config.get("general", "first_run_completed", default=False))
     start_min = bool(config.get("general", "start_minimized", default=True))
-    if first_run or not start_min or "--show" in sys.argv:
+    deep_flags = {"--show", "--talk", "--new-chat", "--settings", "--check-updates", "--open-conv"}
+    if any(f in sys.argv for f in deep_flags):
+        QTimer.singleShot(50, lambda: _dispatch_cli_action(sys.argv[1:]))
+    elif first_run or not start_min:
         popup.show_with_animation()
 
     if "--recovered-from-crash" in sys.argv:

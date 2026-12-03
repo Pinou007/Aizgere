@@ -361,6 +361,32 @@ class OnboardingView(QWidget):
 
     def _go_next(self) -> None:
         idx = self._stack.currentIndex()
+        if idx == 1:
+            from app.core.accounts import account_manager
+            from app.core.cli_auth import VISIBLE_BACKENDS, is_cli_installed
+
+            any_installed = any(is_cli_installed(b) for b in VISIBLE_BACKENDS)
+            any_connected = any(bool(account_manager.list_for_backend(b)) for b in VISIBLE_BACKENDS)
+            if not any_installed:
+                res = QMessageBox.warning(
+                    self,
+                    t("onboarding.warn_title"),
+                    t("onboarding.warn_no_cli"),
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if res != QMessageBox.StandardButton.Yes:
+                    return
+            elif not any_connected:
+                res = QMessageBox.warning(
+                    self,
+                    t("onboarding.warn_title"),
+                    t("onboarding.warn_no_account"),
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if res != QMessageBox.StandardButton.Yes:
+                    return
         if idx < 2:
             self._stack.setCurrentIndexAnimated(idx + 1)
             self._update_nav_buttons()

@@ -31,18 +31,38 @@ _loaded_fonts: dict[str, str] = {}
 
 THEME_KEYS = (
     "auto",
+    "ultra_light",
+    "ultra_dark",
     "light",
     "dark",
-    "oled",
-    "nord",
-    "midnight",
-    "sepia",
-    "slate",
-    "forest",
-    "rose",
-    "ocean",
     "ivory",
+    "midnight",
+    "nord_light",
+    "nord_dark",
+    "aurora_light",
+    "aurora_dark",
+    "ocean_light",
+    "ocean_dark",
+    "sepia_light",
+    "sepia_dark",
+    "slate_light",
+    "slate_dark",
+    "forest_light",
+    "forest_dark",
+    "lavender_light",
+    "lavender_dark",
 )
+
+_THEME_ALIASES = {
+    "oled": "ultra_dark",
+    "nord": "nord_dark",
+    "rose": "aurora_dark",
+    "aurora": "aurora_dark",
+    "ocean": "ocean_dark",
+    "sepia": "sepia_light",
+    "slate": "slate_dark",
+    "forest": "forest_dark",
+}
 
 
 def load_bundled_fonts() -> None:
@@ -93,14 +113,27 @@ def detect_os_dark_mode() -> bool:
 
 
 def resolve_theme_name() -> str:
-    pref = config.get("general", "theme", default="auto")
+    pref = str(config.get("general", "theme", default="auto"))
+    pref = _THEME_ALIASES.get(pref, pref)
     if pref == "auto":
         return "dark" if detect_os_dark_mode() else "light"
     return pref if pref in THEME_KEYS else "dark"
 
 
 def is_dark_theme() -> bool:
-    return resolve_theme_name() in ("dark", "oled", "nord", "midnight", "slate", "forest", "rose", "ocean")
+    name = resolve_theme_name()
+    return name in (
+        "dark",
+        "ultra_dark",
+        "midnight",
+        "nord_dark",
+        "aurora_dark",
+        "ocean_dark",
+        "sepia_dark",
+        "slate_dark",
+        "forest_dark",
+        "lavender_dark",
+    )
 
 
 def _rgba_from_hex(hex_color: str, opacity_pct: int, floor: float = 0.01) -> str:
@@ -113,24 +146,43 @@ def _rgba_from_hex(hex_color: str, opacity_pct: int, floor: float = 0.01) -> str
 def get_palette() -> dict[str, str]:
     name = resolve_theme_name()
     opacity_pct = max(0, min(100, int(config.get("general", "acrylic_opacity", default=80))))
-    acrylic = bool(config.get("general", "acrylic", default=True)) and name != "oled" and opacity_pct < 100
+    acrylic = bool(config.get("general", "acrylic", default=True)) and name != "ultra_dark" and opacity_pct < 100
 
     raw = {
-        "light": {
+        "ultra_light": {
             "bg_solid": "#FFFFFF",
-            "sidebar_solid": "#F7F7F8",
-            "surface": "#F4F4F5",
-            "surface_alt": "#EAECEF",
-            "border": "#E4E4E7",
-            "text": "#18181B",
-            "text_muted": "#71717A",
+            "sidebar_solid": "#FAFAFA",
+            "surface": "#F8FAFC",
+            "surface_alt": "#F1F5F9",
+            "border": "#E2E8F0",
+            "text": "#09090B",
+            "text_muted": "#64748B",
             "accent": "#F97316",
             "accent_hover": "#EA580C",
             "accent_soft": "#FFF7ED",
-            "user_bubble": "#F4F4F5",
-            "ai_bubble": "#F4F4F5",
-            "keycap_bg": "#F4F4F5",
-            "keycap_border": "#D4D4D8",
+            "user_bubble": "#F8FAFC",
+            "ai_bubble": "#F8FAFC",
+            "keycap_bg": "#F1F5F9",
+            "keycap_border": "#CBD5E1",
+            "success": "#10B981",
+            "warning": "#F59E0B",
+            "danger": "#EF4444",
+        },
+        "light": {
+            "bg_solid": "#F9FAFB",
+            "sidebar_solid": "#F3F4F6",
+            "surface": "#FFFFFF",
+            "surface_alt": "#E5E7EB",
+            "border": "#D1D5DB",
+            "text": "#18181B",
+            "text_muted": "#6B7280",
+            "accent": "#F97316",
+            "accent_hover": "#EA580C",
+            "accent_soft": "#FFF7ED",
+            "user_bubble": "#FFFFFF",
+            "ai_bubble": "#FFFFFF",
+            "keycap_bg": "#F3F4F6",
+            "keycap_border": "#D1D5DB",
             "success": "#10B981",
             "warning": "#F59E0B",
             "danger": "#EF4444",
@@ -154,26 +206,45 @@ def get_palette() -> dict[str, str]:
             "warning": "#F59E0B",
             "danger": "#EF4444",
         },
-        "oled": {
+        "ultra_dark": {
             "bg_solid": "#000000",
-            "sidebar_solid": "#050506",
-            "surface": "#0C0C0E",
-            "surface_alt": "#16161A",
-            "border": "#222228",
+            "sidebar_solid": "#040405",
+            "surface": "#09090B",
+            "surface_alt": "#141418",
+            "border": "#202026",
             "text": "#FFFFFF",
             "text_muted": "#8E8E98",
             "accent": "#F97316",
             "accent_hover": "#EA580C",
             "accent_soft": "#23140A",
-            "user_bubble": "#0C0C0E",
-            "ai_bubble": "#0C0C0E",
+            "user_bubble": "#09090B",
+            "ai_bubble": "#09090B",
             "keycap_bg": "#151519",
             "keycap_border": "#2A2A32",
             "success": "#10B981",
             "warning": "#F59E0B",
             "danger": "#EF4444",
         },
-        "nord": {
+        "nord_light": {
+            "bg_solid": "#ECEFF4",
+            "sidebar_solid": "#E5E9F0",
+            "surface": "#F8FAFC",
+            "surface_alt": "#D8DEE9",
+            "border": "#C8D0DF",
+            "text": "#2E3440",
+            "text_muted": "#4C566A",
+            "accent": "#EA580C",
+            "accent_hover": "#C2410C",
+            "accent_soft": "#FFEDD5",
+            "user_bubble": "#F8FAFC",
+            "ai_bubble": "#F8FAFC",
+            "keycap_bg": "#E5E9F0",
+            "keycap_border": "#C8D0DF",
+            "success": "#15803D",
+            "warning": "#D97706",
+            "danger": "#BF616A",
+        },
+        "nord_dark": {
             "bg_solid": "#2E3440",
             "sidebar_solid": "#272C36",
             "surface": "#3B4252",
@@ -211,10 +282,10 @@ def get_palette() -> dict[str, str]:
             "warning": "#F59E0B",
             "danger": "#F43F5E",
         },
-        "sepia": {
+        "sepia_light": {
             "bg_solid": "#FBF5E9",
             "sidebar_solid": "#F3EAD8",
-            "surface": "#F6EFE0",
+            "surface": "#FFFFFF",
             "surface_alt": "#EAE0CA",
             "border": "#DFD1B4",
             "text": "#3B2F20",
@@ -230,7 +301,45 @@ def get_palette() -> dict[str, str]:
             "warning": "#D97706",
             "danger": "#B91C1C",
         },
-        "slate": {
+        "sepia_dark": {
+            "bg_solid": "#1D1610",
+            "sidebar_solid": "#17110C",
+            "surface": "#281F17",
+            "surface_alt": "#34281E",
+            "border": "#48372A",
+            "text": "#F5E9DA",
+            "text_muted": "#C2AD97",
+            "accent": "#FB923C",
+            "accent_hover": "#F97316",
+            "accent_soft": "#3B2618",
+            "user_bubble": "#281F17",
+            "ai_bubble": "#281F17",
+            "keycap_bg": "#32261C",
+            "keycap_border": "#4D3B2C",
+            "success": "#34D399",
+            "warning": "#FBBF24",
+            "danger": "#F87171",
+        },
+        "slate_light": {
+            "bg_solid": "#F1F5F9",
+            "sidebar_solid": "#E2E8F0",
+            "surface": "#FFFFFF",
+            "surface_alt": "#CBD5E1",
+            "border": "#CBD5E1",
+            "text": "#0F172A",
+            "text_muted": "#475569",
+            "accent": "#F97316",
+            "accent_hover": "#EA580C",
+            "accent_soft": "#FFEDD5",
+            "user_bubble": "#FFFFFF",
+            "ai_bubble": "#FFFFFF",
+            "keycap_bg": "#E2E8F0",
+            "keycap_border": "#94A3B8",
+            "success": "#059669",
+            "warning": "#D97706",
+            "danger": "#DC2626",
+        },
+        "slate_dark": {
             "bg_solid": "#1E293B",
             "sidebar_solid": "#162030",
             "surface": "#293548",
@@ -249,7 +358,26 @@ def get_palette() -> dict[str, str]:
             "warning": "#FBBF24",
             "danger": "#F87171",
         },
-        "forest": {
+        "forest_light": {
+            "bg_solid": "#ECFDF5",
+            "sidebar_solid": "#D1FAE5",
+            "surface": "#FFFFFF",
+            "surface_alt": "#A7F3D0",
+            "border": "#86EFAC",
+            "text": "#064E3B",
+            "text_muted": "#047857",
+            "accent": "#EA580C",
+            "accent_hover": "#C2410C",
+            "accent_soft": "#FFEDD5",
+            "user_bubble": "#FFFFFF",
+            "ai_bubble": "#FFFFFF",
+            "keycap_bg": "#D1FAE5",
+            "keycap_border": "#6EE7B7",
+            "success": "#059669",
+            "warning": "#D97706",
+            "danger": "#DC2626",
+        },
+        "forest_dark": {
             "bg_solid": "#0F1B17",
             "sidebar_solid": "#0C1512",
             "surface": "#162620",
@@ -268,7 +396,26 @@ def get_palette() -> dict[str, str]:
             "warning": "#F59E0B",
             "danger": "#EF4444",
         },
-        "rose": {
+        "aurora_light": {
+            "bg_solid": "#FFF1F2",
+            "sidebar_solid": "#FFE4E6",
+            "surface": "#FFFFFF",
+            "surface_alt": "#FECDD3",
+            "border": "#FDA4AF",
+            "text": "#4C0519",
+            "text_muted": "#9F1239",
+            "accent": "#F97316",
+            "accent_hover": "#EA580C",
+            "accent_soft": "#FFEDD5",
+            "user_bubble": "#FFFFFF",
+            "ai_bubble": "#FFFFFF",
+            "keycap_bg": "#FFE4E6",
+            "keycap_border": "#FDA4AF",
+            "success": "#059669",
+            "warning": "#D97706",
+            "danger": "#E11D48",
+        },
+        "aurora_dark": {
             "bg_solid": "#1F141D",
             "sidebar_solid": "#181017",
             "surface": "#2B1C28",
@@ -287,7 +434,26 @@ def get_palette() -> dict[str, str]:
             "warning": "#FBBF24",
             "danger": "#FB7185",
         },
-        "ocean": {
+        "ocean_light": {
+            "bg_solid": "#ECFEFF",
+            "sidebar_solid": "#CFFAFE",
+            "surface": "#FFFFFF",
+            "surface_alt": "#A5F3FC",
+            "border": "#67E8F9",
+            "text": "#083344",
+            "text_muted": "#0E7490",
+            "accent": "#EA580C",
+            "accent_hover": "#C2410C",
+            "accent_soft": "#FFEDD5",
+            "user_bubble": "#FFFFFF",
+            "ai_bubble": "#FFFFFF",
+            "keycap_bg": "#CFFAFE",
+            "keycap_border": "#67E8F9",
+            "success": "#0D9488",
+            "warning": "#D97706",
+            "danger": "#DC2626",
+        },
+        "ocean_dark": {
             "bg_solid": "#081C24",
             "sidebar_solid": "#06161C",
             "surface": "#0E2833",
@@ -303,6 +469,44 @@ def get_palette() -> dict[str, str]:
             "keycap_bg": "#12313E",
             "keycap_border": "#215165",
             "success": "#2DD4BF",
+            "warning": "#FBBF24",
+            "danger": "#F87171",
+        },
+        "lavender_light": {
+            "bg_solid": "#F5F3FF",
+            "sidebar_solid": "#EDE9FE",
+            "surface": "#FFFFFF",
+            "surface_alt": "#DDD6FE",
+            "border": "#C4B5FD",
+            "text": "#2E1065",
+            "text_muted": "#6D28D9",
+            "accent": "#F97316",
+            "accent_hover": "#EA580C",
+            "accent_soft": "#FFEDD5",
+            "user_bubble": "#FFFFFF",
+            "ai_bubble": "#FFFFFF",
+            "keycap_bg": "#EDE9FE",
+            "keycap_border": "#C4B5FD",
+            "success": "#059669",
+            "warning": "#D97706",
+            "danger": "#DC2626",
+        },
+        "lavender_dark": {
+            "bg_solid": "#161224",
+            "sidebar_solid": "#110E1C",
+            "surface": "#1E1930",
+            "surface_alt": "#292240",
+            "border": "#3A315A",
+            "text": "#F5F3FF",
+            "text_muted": "#C4B5FD",
+            "accent": "#FB923C",
+            "accent_hover": "#F97316",
+            "accent_soft": "#2D2129",
+            "user_bubble": "#1E1930",
+            "ai_bubble": "#1E1930",
+            "keycap_bg": "#241E3A",
+            "keycap_border": "#3A315A",
+            "success": "#34D399",
             "warning": "#FBBF24",
             "danger": "#F87171",
         },
@@ -351,7 +555,7 @@ def apply_windows_acrylic(window: QWidget) -> None:
     if sys.platform != "win32" or os.environ.get("QT_QPA_PLATFORM") == "offscreen":
         return
 
-    acrylic_on = bool(config.get("general", "acrylic", default=True)) and resolve_theme_name() != "oled"
+    acrylic_on = bool(config.get("general", "acrylic", default=True)) and resolve_theme_name() != "ultra_dark"
     topbar_on = bool(config.get("general", "acrylic_topbar", default=True))
     opacity_pct = max(0, min(100, int(config.get("general", "acrylic_opacity", default=80))))
     blur_pct = max(0, min(100, int(config.get("general", "acrylic_blur", default=65))))
@@ -581,6 +785,19 @@ def build_stylesheet() -> str:
     QPushButton:hover {{
         background-color: {p['surface_alt']};
         border-color: {p['accent']};
+    }}
+    QComboBox#quick_model_cmb {{
+        background-color: transparent;
+        color: {p['text_muted']};
+        border: 1px solid transparent;
+        border-radius: 5px;
+        padding: 2px 24px 2px 8px;
+        font-size: 12px;
+    }}
+    QComboBox#quick_model_cmb:hover {{
+        background-color: {p['surface_translucent']};
+        color: {p['text']};
+        border: 1px solid {p['border']};
     }}
     QPushButton#ghost_icon {{
         background-color: transparent;

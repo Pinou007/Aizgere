@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
 
 from app.core.config import config
 from app.core.i18n import t
+from app.core.logger import conversation_logger
 from app.ui.theme import get_palette, svg_icon
 
 _BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent.parent.parent))
@@ -43,6 +44,9 @@ class TrayManager(QObject):
     mute_toggled = pyqtSignal()
     open_settings_requested = pyqtSignal()
     check_updates_requested = pyqtSignal()
+    restart_requested = pyqtSignal()
+    open_folder_requested = pyqtSignal()
+    open_conversation_requested = pyqtSignal(str)
     quit_requested = pyqtSignal()
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
@@ -81,12 +85,23 @@ class TrayManager(QObject):
             (f"{t('tray.talk')} ({hk_talk})", "mic", self.talk_requested),
             (f"{t('tray.mute')} ({hk_mute})", "volume-x", self.mute_toggled),
             (f"{t('tray.settings')} ({hk_set})", "settings", self.open_settings_requested),
+            (t("tray.recent_folders"), "folder-open", self.open_folder_requested),
             (t("tray.check_updates"), "refresh", self.check_updates_requested),
+            (t("tray.restart"), "refresh", self.restart_requested),
         ]
         for label_txt, icon_name, sig in entries:
             act = QAction(svg_icon(icon_name, p["text"], 15), label_txt, self)
             act.triggered.connect(sig.emit)
             self._menu.addAction(act)
+
+        convs = conversation_logger.list_conversations(limit=10)
+        if convs:
+            rec_menu = self._menu.addMenu(svg_icon("book", p["text"], 15), t("tray.recent_convs"))
+            for item in convs:
+                c_title = f"{item['title']} ({item['count']})"
+                ca = QAction(c_title, self)
+                ca.triggered.connect(lambda _, cid=item["id"]: self.open_conversation_requested.emit(cid))
+                rec_menu.addAction(ca)
 
         self._menu.addSeparator()
 
