@@ -14,6 +14,7 @@ Improvements for low-quality / noisy microphones:
 from __future__ import annotations
 
 import asyncio
+import collections
 import io
 import os
 import subprocess
@@ -55,23 +56,32 @@ def preprocess_audio(audio, src_rate: int = 16000, target_rate: int = 16000):
     # Remove DC offset
     arr = arr - float(np.mean(arr))
 
-    # Simple vectorized high-pass filter (~80Hz cutoff) to strip mic hum / wind rumble
+    # Vectorized high-pass filter (~80Hz cutoff) to strip mic hum / wind rumble
     if config.get("stt", "noise_reduction", default=True) and len(arr) > 4:
-        alpha = 0.96
-        filtered = np.empty_like(arr)
-        filtered[0] = arr[0]
-        diffs = arr[1:] - arr[:-1]
-        prev = arr[0]
-        for i, d in enumerate(diffs, start=1):
-            prev = alpha * (prev + d)
-            filtered[i] = prev
-        arr = filtered
+        win = max(5, int(target_rate / 80))
+        if len(arr) > win:
+            pad_left = win // 2
+            pad_right = win - 1 - pad_left
+            padded = np.pad(arr, (pad_left, pad_right), mode="edge")
+            csum = np.empty(len(padded) + 1, dtype=np.float64)
+            csum[0] = 0.0
+            np.cumsum(padded, out=csum[1:])
+            low_freq = ((csum[win:] - csum[:-win]) / win).astype(np.float32)
+            arr = arr - low_freq
+        else:
+            arr = arr - float(np.mean(arr))
 
-    # Gentle peak normalization so quiet mics are clearly audible to STT
-    peak = float(np.max(np.abs(arr))) if len(arr) else 0.0
-    if 0.002 < peak < 0.85:
-        gain = min(12.0, 0.85 / peak)
-        arr = np.clip(arr * gain, -1.0, 1.0)
+    # RMS-targeted normalization (avoids amplifying tiny background noise spikes)
+    if len(arr):
+        rms = float(np.sqrt(np.mean(arr * arr)))
+        peak = float(np.max(np.abs(arr)))
+        if rms > 0.002 and peak > 0.005:
+            target_rms = 0.12
+            gain = min(5.0, target_rms / rms)
+            if peak * gain > 0.90:
+                gain = 0.90 / peak
+            if gain > 1.0:
+                arr = np.clip(arr * gain, -1.0, 1.0)
 
     return arr
 
@@ -108,7 +118,9 @@ class AudioRecorder:
     TARGET_RATE = 16000
     CHANNELS = 1
     CHUNK_DURATION_MS = 30
-    MIN_SPEECH_FRAMES = 10
+    MIN_SPEECH_FRAMES = 8
+    PRE_ROLL_FRAMES = 14     # ~420ms pre-speech ring buffer so leading syllables are never clipped
+    HANGOVER_FRAMES = 6      # ~180ms hangover hysteresis across brief intra-word dips
 
     def __init__(
         self,
@@ -119,6 +131,9 @@ class AudioRecorder:
         self._device_index = device_index
         self._is_recording = False
         self._audio_buffer: list = []
+        self._pre_roll: collections.deque = collections.deque(maxlen=self.PRE_ROLL_FRAMES)
+        self._speech_started = False
+        self._hangover = 0
         self._actual_rate = self.TARGET_RATE
         self._stream = None
         self._vad = None
@@ -148,6 +163,9 @@ class AudioRecorder:
         self._init_vad()
         self._is_recording = True
         self._audio_buffer = []
+        self._pre_roll.clear()
+        self._speech_started = False
+        self._hangover = 0
         self._silence_frames = 0
         self._speech_frames = 0
         self._stopped_event.clear()
@@ -174,21 +192,43 @@ class AudioRecorder:
             rms = float(np.sqrt(np.mean(audio_chunk ** 2))) if len(audio_chunk) else 0.0
             is_speech = rms > self._rms_threshold
 
-            if is_speech and self._vad is not None and sr == 16000 and len(audio_chunk) == 480:
+            if is_speech and self._vad is not None and len(audio_chunk) > 0:
                 try:
-                    pcm_bytes = (np.clip(audio_chunk, -1.0, 1.0) * 32767).astype(np.int16).tobytes()
-                    is_speech = bool(self._vad.is_speech(pcm_bytes, 16000))
+                    vad_chunk = audio_chunk
+                    if sr != 16000:
+                        vad_chunk = np.interp(
+                            np.linspace(0.0, len(audio_chunk) - 1, 480),
+                            np.arange(len(audio_chunk)),
+                            audio_chunk,
+                        ).astype(np.float32)
+                    if len(vad_chunk) == 480:
+                        pcm_bytes = (np.clip(vad_chunk, -1.0, 1.0) * 32767).astype(np.int16).tobytes()
+                        is_speech = bool(self._vad.is_speech(pcm_bytes, 16000))
                 except Exception:
                     pass
 
             if is_speech:
+                if not self._speech_started:
+                    self._speech_started = True
+                    if self._pre_roll:
+                        # Replace buffer with pre-roll so leading syllables are preserved without dead air
+                        with self._lock:
+                            self._audio_buffer = list(self._pre_roll) + [audio_chunk]
+                        self._pre_roll.clear()
+                self._hangover = self.HANGOVER_FRAMES
                 self._speech_frames += 1
                 self._silence_frames = 0
-            elif self._speech_frames >= self.MIN_SPEECH_FRAMES:
-                self._silence_frames += 1
-                if self._silence_frames >= self._max_silence_frames:
-                    self._is_recording = False
-                    self._stopped_event.set()
+            elif self._hangover > 0:
+                self._hangover -= 1
+                self._silence_frames = 0
+            else:
+                if not self._speech_started:
+                    self._pre_roll.append(audio_chunk)
+                elif self._speech_frames >= self.MIN_SPEECH_FRAMES:
+                    self._silence_frames += 1
+                    if self._silence_frames >= self._max_silence_frames:
+                        self._is_recording = False
+                        self._stopped_event.set()
 
         self._stream = sd.InputStream(
             samplerate=sr,

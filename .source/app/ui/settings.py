@@ -19,6 +19,7 @@ import os
 import subprocess
 import sys
 import threading
+import urllib.parse
 import webbrowser
 from pathlib import Path
 from typing import Optional
@@ -32,6 +33,7 @@ from PyQt6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QFrame,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -43,6 +45,8 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
     QSlider,
     QSpinBox,
+    QTabWidget,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -67,6 +71,7 @@ from app.ui.widgets import (
     HudPositionGrid,
     InlineAIProviderCard,
     KeycapShortcutWidget,
+    ThemePickerWidget,
     ToggleSwitch,
     WaveformWidget,
     dispatch_to_main,
@@ -475,11 +480,9 @@ class SettingsView(QWidget):
         self._cmb_lang.currentIndexChanged.connect(self._on_lang_changed)
         form.addRow(self._icon_label_row("globe", t("general.language"), bold=True), self._cmb_lang)
 
-        self._cmb_theme = QComboBox()
-        for tk in THEME_KEYS:
-            self._cmb_theme.addItem(t(f"general.theme.{tk}"), tk)
-        self._cmb_theme.currentIndexChanged.connect(self._on_theme_changed)
-        form.addRow(self._icon_label_row("palette", t("general.theme"), bold=True), self._cmb_theme)
+        self._theme_picker = ThemePickerWidget()
+        self._theme_picker.theme_changed.connect(self._on_theme_changed)
+        form.addRow(self._icon_label_row("palette", t("general.theme"), bold=True), self._theme_picker)
 
         self._chk_acrylic = ToggleSwitch(t("general.acrylic"))
         self._chk_acrylic.toggled.connect(lambda v: self._auto_save("general", "acrylic", v, retheme=True))
@@ -630,12 +633,12 @@ class SettingsView(QWidget):
         self.refresh_labels()
         self.settings_changed.emit()
 
-    def _on_theme_changed(self) -> None:
+    def _on_theme_changed(self, theme_key: str = "") -> None:
         if self._loading:
             return
-        theme_key = self._cmb_theme.currentData() or "auto"
-        config.set("general", "theme", value=theme_key)
-        conversation_logger.log_event("SETTING", "Theme changed", theme_key)
+        tk = theme_key or self._theme_picker.current_theme() or "auto"
+        config.set("general", "theme", value=tk)
+        conversation_logger.log_event("SETTING", "Theme changed", tk)
         apply_theme()
         self.refresh_labels()
         self.settings_changed.emit()
@@ -1148,44 +1151,42 @@ class SettingsView(QWidget):
 
         # Saved Conversations Management (Delete selected / Delete all)
         conv_box = QGroupBox(t("log.conversations_title"))
-        conv_l = QHBoxLayout(conv_box)
+        conv_l = QGridLayout(conv_box)
         conv_l.setSpacing(8)
         self._cmb_conv_history = QComboBox()
-        self._cmb_conv_history.setMinimumWidth(120)
-        conv_l.addWidget(self._cmb_conv_history, 1)
+        self._cmb_conv_history.setMinimumWidth(140)
+        conv_l.addWidget(self._cmb_conv_history, 0, 0, 1, 2)
 
         btn_del_conv = QPushButton(t("log.delete_conv"))
         btn_del_conv.clicked.connect(self._on_delete_selected_conv)
-        conv_l.addWidget(btn_del_conv)
+        conv_l.addWidget(btn_del_conv, 1, 0)
 
         btn_del_all = QPushButton(t("log.delete_all_convs"))
         btn_del_all.clicked.connect(self._on_delete_all_convs)
-        conv_l.addWidget(btn_del_all)
+        conv_l.addWidget(btn_del_all, 1, 1)
         layout.addWidget(conv_box)
 
-        btn_row = QHBoxLayout()
+        btn_row = QGridLayout()
+        btn_row.setSpacing(8)
         self._cmb_log_file = QComboBox()
-        self._cmb_log_file.setMinimumWidth(120)
+        self._cmb_log_file.setMinimumWidth(140)
         self._cmb_log_file.currentIndexChanged.connect(self._refresh_logs_view)
-        btn_row.addWidget(self._cmb_log_file, 1)
+        btn_row.addWidget(self._cmb_log_file, 0, 0, 1, 3)
 
         btn_open = QPushButton(t("log.open_folder"))
         btn_open.setIcon(svg_icon("folder-open", p["text"], 15))
         btn_open.clicked.connect(self._open_logs_folder)
-        btn_row.addWidget(btn_open)
+        btn_row.addWidget(btn_open, 1, 0)
 
         btn_ref = QPushButton("Actualiser")
         btn_ref.setIcon(svg_icon("refresh", p["text"], 15))
         btn_ref.clicked.connect(lambda: (self._populate_log_files(), self._refresh_logs_view()))
-        btn_row.addWidget(btn_ref)
+        btn_row.addWidget(btn_ref, 1, 1)
 
         self._btn_report_bug = QPushButton(t("log.report_bug"))
-        self._btn_report_bug.setObjectName("primary")
-        self._btn_report_bug.setIcon(svg_icon("shield", "#FFFFFF", 15))
-        self._btn_report_bug.clicked.connect(
-            lambda: webbrowser.open("https://github.com/Pinou007/Aizgere/issues/new?template=bug_report.md")
-        )
-        btn_row.addWidget(self._btn_report_bug)
+        self._btn_report_bug.setIcon(svg_icon("shield", p["text_muted"], 15))
+        self._btn_report_bug.clicked.connect(self._open_bug_report)
+        btn_row.addWidget(self._btn_report_bug, 1, 2)
         layout.addLayout(btn_row)
 
         layout.addWidget(QLabel(t("log.recent")))
@@ -1255,6 +1256,30 @@ class SettingsView(QWidget):
         sb = self._txt_logs.verticalScrollBar()
         sb.setValue(sb.maximum())
 
+    def _open_bug_report(self) -> None:
+        log_dir = Path(config.get("logging", "log_dir", default=str(DATA_DIR / "logs")))
+        actions_log = log_dir / "actions.log"
+        err_lines: list[str] = []
+        if actions_log.exists():
+            try:
+                all_lines = actions_log.read_text(encoding="utf-8", errors="ignore").splitlines()
+                err_lines = [ln for ln in all_lines if any(k in ln for k in ("[ERROR]", "[FAIL]", "[CRASH]"))][-15:]
+                if not err_lines:
+                    err_lines = all_lines[-10:]
+            except Exception:
+                pass
+        snippet = "\n".join(err_lines)
+        body = (
+            f"**Version:** Aizgere v{APP_VERSION} ({sys.platform})\n\n"
+            f"**Description:**\n(Décrivez le problème ici)\n\n"
+            f"**Derniers logs (`actions.log`):**\n```\n{snippet or 'Aucun log récent'}\n```"
+        )
+        url = (
+            "https://github.com/Pinou007/Aizgere/issues/new?"
+            + urllib.parse.urlencode({"title": f"[Bug] Aizgere v{APP_VERSION}", "body": body})
+        )
+        webbrowser.open(url)
+
     def _open_logs_folder(self) -> None:
         log_dir = Path(config.get("logging", "log_dir", default=str(DATA_DIR / "logs")))
         log_dir.mkdir(parents=True, exist_ok=True)
@@ -1264,10 +1289,10 @@ class SettingsView(QWidget):
             subprocess.Popen(["xdg-open", str(log_dir)])
 
     _UPDATED_CREDITS_TEXT = (
-        "Aizgere v2.1.0 — Développé par Pinou007 avec l'assistance de l'IA.\n\n"
+        "Aizgere v2.2.0 — Développé par Pinou007 avec l'assistance de l'IA.\n\n"
         "Architecture modulaire 100% portable (AizgereData/) :\n"
         "• Interface & Design : Python 3 + PyQt6, chat transparent sans cadre, HUD flottant multi-écrans (grille 3×3) & Acrylique Windows natif\n"
-        "• Thèmes : Clairs & Sombres appariés (Auto, Très Clair, Très Sombre OLED, Nord, Aurore, Océan, Sépia, Ardoise, Forêt, Lavande, Minuit & Ivoire)\n"
+        "• Thèmes : Sélecteur Système / Clair / Sombre & pastilles circulaires (Pure White, Ivory, OLED, Nord, Aurora, Ocean, Forest, Lavender, Sepia, Slate)\n"
         "• Langues & Accessibilité : 44 langues intégrées, Plus Jakarta Sans & mode OpenDyslexic\n"
         "• Reconnaissance vocale (STT) : Google Speech Recognition, Vosk Neural Streaming (local), faster-whisper (local) & Windows Speech\n"
         "• Synthèse vocale (TTS) : Microsoft Edge Neural, Windows SAPI5 (hors ligne) & Google TTS\n"
@@ -1302,19 +1327,43 @@ class SettingsView(QWidget):
             doc_path.read_text(encoding="utf-8", errors="ignore")
             if doc_path.exists()
             else (
+                "# Conditions d'Utilisation & RGPD — Aizgere\n\n"
                 "Aizgere (Pinou007) — Open Source sans collecte de données (RGPD). "
-                "Utilisation commerciale interdite sans accord préalable à contact@pinou007.fr."
+                "Utilisation commerciale interdite sans accord préalable à `contact@pinou007.fr`."
             )
         )
-        terms_view = QPlainTextEdit(terms_text)
-        terms_view.setReadOnly(True)
-        terms_view.setFixedHeight(230)
-        ca_l.addWidget(terms_view)
+        tabs = QTabWidget()
+        local_tab = QWidget()
+        lt_l = QVBoxLayout(local_tab)
+        lt_l.setContentsMargins(8, 8, 8, 8)
+        terms_view = QTextBrowser()
+        terms_view.setOpenExternalLinks(True)
+        terms_view.setMarkdown(terms_text)
+        terms_view.setMinimumHeight(240)
+        lt_l.addWidget(terms_view)
+        tabs.addTab(local_tab, "Conditions locales")
 
+        online_tab = QWidget()
+        ot_l = QVBoxLayout(online_tab)
+        ot_l.setContentsMargins(12, 12, 12, 12)
+        ot_l.setSpacing(10)
+        online_info = QTextBrowser()
+        online_info.setOpenExternalLinks(True)
+        online_info.setMarkdown(
+            "### Conditions officielles en ligne (GitHub)\n\n"
+            "Consultez la version la plus récente du document juridique et RGPD directement sur le dépôt GitHub d'Aizgere :\n\n"
+            "- [CONDITIONS_UTILISATION_RGPD.md sur GitHub](https://github.com/Pinou007/Aizgere/blob/main/.documentation/CONDITIONS_UTILISATION_RGPD.md)\n"
+            "- Contact juridique & autorisations commerciales : `contact@pinou007.fr`"
+        )
+        online_info.setMinimumHeight(200)
+        ot_l.addWidget(online_info)
         btn_open_doc = QPushButton(t("terms.open_full_doc"))
-        btn_open_doc.setIcon(svg_icon("file-text", p["text"], 15))
+        btn_open_doc.setIcon(svg_icon("globe", p["text"], 15))
         btn_open_doc.clicked.connect(lambda: webbrowser.open("https://github.com/Pinou007/Aizgere/blob/main/.documentation/CONDITIONS_UTILISATION_RGPD.md"))
-        ca_l.addWidget(btn_open_doc, alignment=Qt.AlignmentFlag.AlignLeft)
+        ot_l.addWidget(btn_open_doc, alignment=Qt.AlignmentFlag.AlignLeft)
+        tabs.addTab(online_tab, "GitHub en ligne")
+
+        ca_l.addWidget(tabs)
         layout.addWidget(card_aiz)
 
         card_3p = QFrame()
@@ -1383,15 +1432,15 @@ class SettingsView(QWidget):
         sl.setContentsMargins(20, 14, 20, 14)
         sl.setSpacing(10)
         sl.addWidget(QLabel(f"<b>{t('credits.socials')}</b>"))
-        soc_btns = QHBoxLayout()
+        soc_btns = QGridLayout()
         soc_btns.setSpacing(8)
         self._credits_social_buttons: list[tuple[QPushButton, str]] = []
-        for icon_key, tip, url in SOCIAL_LINKS:
+        for idx, (icon_key, tip, url) in enumerate(SOCIAL_LINKS):
             sb = QPushButton(tip)
             sb.setIcon(svg_icon(icon_key, p["text"], 15))
             sb.clicked.connect(lambda _, u=url, k=icon_key: (conversation_logger.log_event("UI", f"Credits social {k}"), webbrowser.open(u)))
             self._credits_social_buttons.append((sb, icon_key))
-            soc_btns.addWidget(sb)
+            soc_btns.addWidget(sb, idx // 3, idx % 3)
         soc_card_wrap = QWidget()
         soc_card_wrap.setLayout(soc_btns)
         sl.addWidget(soc_card_wrap)
@@ -1422,9 +1471,7 @@ class SettingsView(QWidget):
                 self._cmb_lang.setCurrentIndex(idx)
             theme_val = str(config.get("general", "theme", default="auto"))
             theme_val = _THEME_ALIASES.get(theme_val, theme_val)
-            idx = self._cmb_theme.findData(theme_val)
-            if idx >= 0:
-                self._cmb_theme.setCurrentIndex(idx)
+            self._theme_picker.set_theme(theme_val)
             self._chk_acrylic.setChecked(bool(config.get("general", "acrylic", default=True)))
             self._chk_acrylic_topbar.setChecked(bool(config.get("general", "acrylic_topbar", default=True)))
             op = max(0, min(100, int(config.get("general", "acrylic_opacity", default=80))))
@@ -1525,11 +1572,8 @@ class SettingsView(QWidget):
         self._credits_body.setText(self._UPDATED_CREDITS_TEXT)
         if hasattr(self, "_terms_title"):
             self._terms_title.setText(t("terms.title"))
-        if hasattr(self, "_cmb_theme"):
-            for i in range(self._cmb_theme.count()):
-                tk = self._cmb_theme.itemData(i)
-                if tk:
-                    self._cmb_theme.setItemText(i, t(f"general.theme.{tk}"))
+        if hasattr(self, "_theme_picker"):
+            self._theme_picker._refresh_styles()
         if hasattr(self, "_hud_grid"):
             self._hud_grid.update()
         for c in self._ai_cards:

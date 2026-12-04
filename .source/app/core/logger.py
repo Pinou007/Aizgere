@@ -158,6 +158,7 @@ class ConversationLogger:
         text: str,
         backend: str = "",
         quota: str = "",
+        workspace_dir: str = "",
     ) -> None:
         if not conv_id or not text.strip():
             return
@@ -191,6 +192,7 @@ class ConversationLogger:
                     "id": conv_id,
                     "title": title or conv_id,
                     "backend": backend or data.get("backend", ""),
+                    "workspace_dir": workspace_dir or data.get("workspace_dir", ""),
                     "created_at": data.get("created_at", now_iso),
                     "updated_at": now_iso,
                     "messages": msgs,
@@ -213,6 +215,7 @@ class ConversationLogger:
                     "id": data.get("id", fp.stem),
                     "title": data.get("title", fp.stem),
                     "backend": data.get("backend", ""),
+                    "workspace_dir": data.get("workspace_dir", ""),
                     "created_at": data.get("created_at", ""),
                     "updated_at": data.get("updated_at", ""),
                     "count": len(msgs),

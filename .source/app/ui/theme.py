@@ -90,6 +90,46 @@ def get_app_font_family() -> str:
     return _loaded_fonts.get("sans", fallback)
 
 
+def get_font_fallback_stack() -> str:
+    """Return script-appropriate fallback font stack for the active language."""
+    lang = str(config.get("general", "language", default="en") or "en").lower()
+    if lang in {"zh", "ja", "ko"}:
+        return '"Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic", "Noto Sans CJK", "Segoe UI", sans-serif'
+    if lang in {"ar", "fa", "ur", "he"}:
+        return '"Segoe UI", "Tahoma", "Noto Sans Arabic", "Arial", sans-serif'
+    if lang in {"hi", "bn", "mr", "te", "ta"}:
+        return '"Nirmala UI", "Noto Sans", "Segoe UI", sans-serif'
+    if lang == "th":
+        return '"Leelawadee UI", "Tahoma", "Segoe UI", sans-serif'
+    return '"Segoe UI", "Ubuntu", "Arial", sans-serif'
+
+
+def get_theme_swatches() -> list[tuple[str, str, str, bool]]:
+    """Return (theme_key, label, preview_hex, is_dark) for circular swatch picker."""
+    return [
+        ("light", "Light", "#F9FAFB", False),
+        ("ultra_light", "Pure White", "#FFFFFF", False),
+        ("ivory", "Ivory", "#FDF8F0", False),
+        ("nord_light", "Nord Light", "#ECEFF4", False),
+        ("ocean_light", "Ocean Light", "#EFF6FF", False),
+        ("forest_light", "Forest Light", "#F0FDF4", False),
+        ("aurora_light", "Aurora Light", "#FDF2F8", False),
+        ("lavender_light", "Lavender Light", "#F5F3FF", False),
+        ("sepia_light", "Sepia", "#F5EFE6", False),
+        ("slate_light", "Slate Light", "#F1F5F9", False),
+        ("dark", "Dark", "#121214", True),
+        ("ultra_dark", "OLED Black", "#000000", True),
+        ("midnight", "Midnight", "#0B1120", True),
+        ("nord_dark", "Nord Dark", "#2E3440", True),
+        ("ocean_dark", "Ocean Dark", "#0C192C", True),
+        ("forest_dark", "Forest Dark", "#0D1B14", True),
+        ("aurora_dark", "Aurora Dark", "#1F1224", True),
+        ("lavender_dark", "Lavender Dark", "#181326", True),
+        ("sepia_dark", "Sepia Dark", "#1E1915", True),
+        ("slate_dark", "Slate Dark", "#1E293B", True),
+    ]
+
+
 def detect_os_dark_mode() -> bool:
     if sys.platform == "win32":
         try:
@@ -679,17 +719,44 @@ def _ensure_arrow_assets(color_hex: str) -> tuple[str, str]:
     return str(down_png).replace("\\", "/"), str(up_png).replace("\\", "/")
 
 
+@lru_cache(maxsize=8)
+def _ensure_check_asset(accent_hex: str) -> str:
+    cache_dir = Path(tempfile.gettempdir()) / "aizgere_ui"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tag = accent_hex.replace("#", "")
+    check_png = cache_dir / f"check_{tag}.png"
+    if not check_png.exists():
+        svg_txt = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
+            f'<rect width="16" height="16" rx="4" fill="{accent_hex}"/>'
+            '<path d="M3.8 8.3l2.7 2.8 5.7-6" fill="none" stroke="#FFFFFF" '
+            'stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>'
+            '</svg>'
+        )
+        renderer = QSvgRenderer(QByteArray(svg_txt.encode("utf-8")))
+        img = QImage(16, 16, QImage.Format.Format_RGBA8888)
+        img.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(img)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        renderer.render(painter)
+        painter.end()
+        img.save(str(check_png), "PNG")
+    return str(check_png).replace("\\", "/")
+
+
 def build_stylesheet() -> str:
     p = get_palette()
     font_family = get_app_font_family()
+    fallback_stack = get_font_fallback_stack()
     is_dyslexic = bool(config.get("general", "open_dyslexic", default=False))
     base_pt = "11px" if is_dyslexic else "13px"
     down_arrow, up_arrow = _ensure_arrow_assets(p["text_muted"])
+    check_img = _ensure_check_asset(p["accent"])
 
     return f"""
     QWidget {{
         color: {p['text']};
-        font-family: "{font_family}", "Segoe UI", sans-serif;
+        font-family: "{font_family}", {fallback_stack};
         font-size: {base_pt};
     }}
     QMainWindow, QDialog {{
@@ -1044,9 +1111,39 @@ def build_stylesheet() -> str:
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
         height: 0px;
     }}
-    QCheckBox {{
+    QCheckBox, QRadioButton {{
         spacing: 8px;
         background: transparent;
+        color: {p['text']};
+    }}
+    QCheckBox::indicator {{
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border: 1.5px solid {p['text_muted']};
+        background-color: {p['surface']};
+    }}
+    QCheckBox::indicator:hover {{
+        border-color: {p['accent']};
+    }}
+    QCheckBox::indicator:checked {{
+        border: 1.5px solid {p['accent']};
+        background-color: {p['accent']};
+        image: url("{check_img}");
+    }}
+    QRadioButton::indicator {{
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        border: 1.5px solid {p['text_muted']};
+        background-color: {p['surface']};
+    }}
+    QRadioButton::indicator:hover {{
+        border-color: {p['accent']};
+    }}
+    QRadioButton::indicator:checked {{
+        border: 4px solid {p['accent']};
+        background-color: #FFFFFF;
     }}
     QSlider::groove:horizontal {{
         height: 5px;
@@ -1068,10 +1165,20 @@ def apply_theme(app: Optional[QApplication] = None) -> None:
     if target is None:
         return
     load_bundled_fonts()
-    font = QFont(get_app_font_family(), 10)
+    is_dyslexic = bool(config.get("general", "open_dyslexic", default=False))
+    pt = 9 if is_dyslexic else 10
+    font = QFont(get_app_font_family(), pt)
     font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
     target.setFont(font)
     target.setStyleSheet(build_stylesheet())
+    for w in target.topLevelWidgets():
+        try:
+            w.setFont(font)
+            w.style().unpolish(w)
+            w.style().polish(w)
+            w.update()
+        except Exception:
+            pass
 
 
 def _to_grayscale(img: QImage) -> QImage:

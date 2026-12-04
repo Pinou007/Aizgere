@@ -33,10 +33,10 @@ def test_transparent_orange_logo_themes_and_all_23_languages_complete():
     from app.core.i18n import i18n, t
     from app.ui.theme import THEME_KEYS, get_palette
 
-    assert APP_VERSION == "2.1.0"
+    assert APP_VERSION == "2.2.0"
     assert DATA_DIR.name == "AizgereData"
     assert detect_system_language() in SUPPORTED_LANG_CODES
-    assert "Start-Sleep" in DEFAULT_PRE_PROMPT and "Aizgere" in DEFAULT_PRE_PROMPT
+    assert "[[speak]]" in DEFAULT_PRE_PROMPT and "Aizgere" in DEFAULT_PRE_PROMPT
 
     logo_svg = (SRC_DIR / "assets" / "logo.svg").read_text(encoding="utf-8")
     assert "linearGradient" in logo_svg and "#F97316" in logo_svg

@@ -58,7 +58,7 @@ from PyQt6.QtWidgets import (
 )
 
 APP_NAME = "Aizgere"
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 GITHUB_REPO = "Pinou007/Aizgere"
 FINISH_URL = "http://l.pinou007.fr/Aizgere"
 BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -467,21 +467,59 @@ class _MaintWorker(QThread):
             subprocess.run(["taskkill", "/F", "/IM", "Aizgere.exe"], creationflags=flags, check=False)
             time.sleep(0.5)
 
-            if self.mode == "repair":
+            if self.mode == "repair_wipe":
                 payload = BASE_DIR / "Aizgere_payload.zip"
                 if not payload.exists():
                     raise FileNotFoundError("Archive de réparation introuvable dans cette copie.")
-                self.progress.emit(35, "Réparation des fichiers Aizgere (données préservées)...")
+                self.progress.emit(20, "Suppression des données locales (AizgereData)...")
+                data_dir = self.install_dir / "AizgereData"
+                if data_dir.exists():
+                    shutil.rmtree(data_dir, ignore_errors=True)
+                self.progress.emit(40, "Réinstallation complète des fichiers Aizgere...")
                 with zipfile.ZipFile(payload, "r") as zf:
                     members = zf.infolist()
                     total = max(1, len(members))
                     for idx, m in enumerate(members, 1):
                         zf.extract(m, self.install_dir)
                         if idx % 20 == 0 or idx == total:
-                            self.progress.emit(35 + int(60 * idx / total), f"Réparation ({idx}/{total})...")
+                            self.progress.emit(40 + int(55 * idx / total), f"Réinstallation ({idx}/{total})...")
                             time.sleep(0.002)
                 self.progress.emit(100, "Réparation terminée.")
-                self.done.emit(False, "Aizgere a été réparé et réinstallé avec succès.")
+                self.done.emit(False, "Aizgere a été réinstallé proprement (données réinitialisées).")
+                return
+
+            if self.mode == "wipe_data":
+                self.progress.emit(50, "Suppression de toutes les données locales (AizgereData)...")
+                data_dir = self.install_dir / "AizgereData"
+                if data_dir.exists():
+                    shutil.rmtree(data_dir, ignore_errors=True)
+                self.progress.emit(100, "Données supprimées.")
+                self.done.emit(False, "Toutes les données locales d'Aizgere ont été supprimées.")
+                return
+
+            if self.mode == "reinstall_agy":
+                self.progress.emit(25, "Suppression des données Antigravity et réinstallation...")
+                agy_data = self.install_dir / "AizgereData" / "cli_tools" / "antigravity"
+                if agy_data.exists():
+                    shutil.rmtree(agy_data, ignore_errors=True)
+                subprocess.run(["winget", "uninstall", "--id", "Google.Antigravity", "-e"], creationflags=flags, check=False)
+                self.progress.emit(65, "Réinstallation de Google Antigravity CLI...")
+                subprocess.run(["winget", "install", "--id", "Google.Antigravity", "-e", "--accept-source-agreements", "--accept-package-agreements"], creationflags=flags, check=False)
+                self.progress.emit(100, "Antigravity réinstallé.")
+                self.done.emit(False, "Google Antigravity CLI a été réinstallé proprement.")
+                return
+
+            if self.mode == "reinstall_claude":
+                self.progress.emit(25, "Suppression des données Claude et réinstallation...")
+                cl_data = self.install_dir / "AizgereData" / "cli_tools" / "claude"
+                if cl_data.exists():
+                    shutil.rmtree(cl_data, ignore_errors=True)
+                if shutil.which("npm"):
+                    subprocess.run(["npm", "uninstall", "-g", "@anthropic-ai/claude-code"], creationflags=flags, shell=True, check=False)
+                    self.progress.emit(65, "Réinstallation de Claude Code CLI...")
+                    subprocess.run(["npm", "install", "-g", "@anthropic-ai/claude-code"], creationflags=flags, shell=True, check=False)
+                self.progress.emit(100, "Claude réinstallé.")
+                self.done.emit(False, "Claude Code CLI a été réinstallé proprement.")
                 return
 
             if self.mode == "update":
@@ -594,8 +632,15 @@ class InstallerWindow(QWidget):
             """
             QWidget { background-color: #121214; color: #FAFAFA; font-family: "Segoe UI", sans-serif; font-size: 13px; }
             QFrame#card { background-color: #1C1C20; border: 1px solid #2E2E34; border-radius: 8px; }
-            QPlainTextEdit, QLineEdit, QComboBox { background-color: #1C1C20; border: 1px solid #2E2E34; border-radius: 6px; padding: 7px 10px; }
-            QPushButton { background-color: #26262B; border: 1px solid #36363E; border-radius: 6px; padding: 8px 16px; font-weight: 600; }
+            QPlainTextEdit, QLineEdit, QComboBox { background-color: #1C1C20; color: #FAFAFA; border: 1px solid #2E2E34; border-radius: 6px; padding: 7px 10px; }
+            QCheckBox, QRadioButton { spacing: 8px; color: #FAFAFA; background: transparent; }
+            QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #A1A1AA; background-color: #1C1C20; }
+            QCheckBox::indicator:hover { border-color: #F97316; }
+            QCheckBox::indicator:checked { border: 1.5px solid #F97316; background-color: #F97316; }
+            QRadioButton::indicator { width: 16px; height: 16px; border-radius: 8px; border: 1.5px solid #A1A1AA; background-color: #1C1C20; }
+            QRadioButton::indicator:hover { border-color: #F97316; }
+            QRadioButton::indicator:checked { border: 4px solid #F97316; background-color: #FFFFFF; }
+            QPushButton { background-color: #26262B; color: #FAFAFA; border: 1px solid #36363E; border-radius: 6px; padding: 8px 16px; font-weight: 600; }
             QPushButton:hover { border-color: #F97316; }
             QPushButton#primary { background-color: #F97316; border-color: #F97316; color: #FFFFFF; font-size: 14px; }
             QPushButton#primary:hover { background-color: #EA580C; }
@@ -730,96 +775,56 @@ class InstallerWindow(QWidget):
         l2.addLayout(r2)
         self.stack.addWidget(p2)
 
-        # Page 3: Theme + OpenDyslexic
+        # Page 3: Formal French Legal & GDPR Terms
         p3 = QWidget()
         l3 = QVBoxLayout(p3)
-        l3.setSpacing(12)
-        self.lbl_custom_title = QLabel()
-        self.lbl_custom_title.setStyleSheet("font-size:16px; font-weight:700;")
-        l3.addWidget(self.lbl_custom_title)
-        self.lbl_custom_note = QLabel()
-        self.lbl_custom_note.setStyleSheet("color:#A1A1AA;")
-        self.lbl_custom_note.setWordWrap(True)
-        l3.addWidget(self.lbl_custom_note)
-        self.lbl_theme = QLabel()
-        l3.addWidget(self.lbl_theme)
-        self.cmb_theme = QComboBox()
-        for k, v in _THEME_OPTIONS:
-            self.cmb_theme.addItem(v, k)
-        l3.addWidget(self.cmb_theme)
-        self.chk_dyslexic = QCheckBox()
-        l3.addWidget(self.chk_dyslexic)
-        l3.addStretch()
+        l3.setSpacing(10)
+        self.lbl_extras = QLabel()
+        self.lbl_extras.setStyleSheet("font-size:16px; font-weight:700;")
+        l3.addWidget(self.lbl_extras)
+
+        terms = QPlainTextEdit(_load_terms_text())
+        terms.setReadOnly(True)
+        l3.addWidget(terms, 1)
+
+        self.chk_accept = QCheckBox()
+        self.chk_accept.toggled.connect(lambda v: self.btn_go_install.setEnabled(v))
+        l3.addWidget(self.chk_accept)
         r3 = QHBoxLayout()
         self.btn_back_3 = QPushButton()
         self.btn_back_3.clicked.connect(lambda: self.stack.setCurrentIndex(2))
         r3.addWidget(self.btn_back_3)
         r3.addStretch()
-        self.btn_next_3 = QPushButton()
-        self.btn_next_3.setObjectName("primary")
-        self.btn_next_3.clicked.connect(lambda: self.stack.setCurrentIndex(4))
-        r3.addWidget(self.btn_next_3)
-        l3.addLayout(r3)
-        self.stack.addWidget(p3)
-
-        # Page 4: Optional AI CLIs & GDPR Terms
-        p4 = QWidget()
-        l4 = QVBoxLayout(p4)
-        l4.setSpacing(8)
-        self.lbl_extras = QLabel()
-        self.lbl_extras.setStyleSheet("font-size:16px; font-weight:700;")
-        l4.addWidget(self.lbl_extras)
-        self.lbl_cli_hint = QLabel()
-        l4.addWidget(self.lbl_cli_hint)
-        crow = QHBoxLayout()
-        self.chk_agy = QCheckBox()
-        self.chk_claude = QCheckBox()
-        crow.addWidget(self.chk_agy)
-        crow.addWidget(self.chk_claude)
-        l4.addLayout(crow)
-
-        terms = QPlainTextEdit(_load_terms_text())
-        terms.setReadOnly(True)
-        l4.addWidget(terms, 1)
-
-        self.chk_accept = QCheckBox()
-        self.chk_accept.toggled.connect(lambda v: self.btn_go_install.setEnabled(v))
-        l4.addWidget(self.chk_accept)
-        r4 = QHBoxLayout()
-        self.btn_back_4 = QPushButton()
-        self.btn_back_4.clicked.connect(lambda: self.stack.setCurrentIndex(3))
-        r4.addWidget(self.btn_back_4)
-        r4.addStretch()
         self.btn_go_install = QPushButton()
         self.btn_go_install.setObjectName("primary")
         self.btn_go_install.setEnabled(False)
         self.btn_go_install.clicked.connect(self._start_install)
-        r4.addWidget(self.btn_go_install)
-        l4.addLayout(r4)
-        self.stack.addWidget(p4)
+        r3.addWidget(self.btn_go_install)
+        l3.addLayout(r3)
+        self.stack.addWidget(p3)
 
-        # Page 5: Fluid Download / Extract Animation
-        p5 = QWidget()
-        l5 = QVBoxLayout(p5)
-        l5.addStretch()
+        # Page 4: Fluid Download / Extract Animation
+        p4 = QWidget()
+        l4 = QVBoxLayout(p4)
+        l4.addStretch()
         self.lbl_inst_status = QLabel()
-        l5.addWidget(self.lbl_inst_status)
+        l4.addWidget(self.lbl_inst_status)
         self.prog = QProgressBar()
-        l5.addWidget(self.prog)
+        l4.addWidget(self.prog)
         self.chk_launch = QCheckBox()
         self.chk_launch.setChecked(True)
         self.chk_launch.hide()
-        l5.addWidget(self.chk_launch)
-        l5.addStretch()
-        r5 = QHBoxLayout()
-        r5.addStretch()
+        l4.addWidget(self.chk_launch)
+        l4.addStretch()
+        r4 = QHBoxLayout()
+        r4.addStretch()
         self.btn_finish = QPushButton()
         self.btn_finish.setObjectName("primary")
         self.btn_finish.hide()
         self.btn_finish.clicked.connect(self._finish)
-        r5.addWidget(self.btn_finish)
-        l5.addLayout(r5)
-        self.stack.addWidget(p5)
+        r4.addWidget(self.btn_finish)
+        l4.addLayout(r4)
+        self.stack.addWidget(p4)
 
     def _on_lang_changed(self) -> None:
         self._lang = self.cmb_lang.currentData() or "en"
@@ -842,18 +847,9 @@ class InstallerWindow(QWidget):
         self.chk_desktop.setText(self._tr("chk_desktop"))
         self.btn_back_2.setText(self._tr("btn_back"))
         self.btn_next_2.setText(self._tr("btn_next"))
-        self.lbl_custom_title.setText(self._tr("custom_title"))
-        self.lbl_custom_note.setText(self._tr("custom_note"))
-        self.lbl_theme.setText(self._tr("theme_label"))
-        self.chk_dyslexic.setText(self._tr("chk_dyslexic"))
-        self.btn_back_3.setText(self._tr("btn_back"))
-        self.btn_next_3.setText(self._tr("btn_next"))
         self.lbl_extras.setText(self._tr("extras_title"))
-        self.lbl_cli_hint.setText(self._tr("install_cli_hint"))
-        self.chk_agy.setText(self._tr("chk_agy"))
-        self.chk_claude.setText(self._tr("chk_claude"))
         self.chk_accept.setText(self._tr("accept_terms"))
-        self.btn_back_4.setText(self._tr("btn_back"))
+        self.btn_back_3.setText(self._tr("btn_back"))
         self.btn_go_install.setText(self._tr("btn_install"))
         self.lbl_inst_status.setText(self._tr("installing"))
         self.chk_launch.setText(self._tr("chk_launch"))
@@ -883,18 +879,18 @@ class InstallerWindow(QWidget):
 
     def _start_install(self) -> None:
         dest = Path(self.txt_dir.text().strip())
-        self.stack.setCurrentIndex(5)
+        self.stack.setCurrentIndex(4)
         self._worker = _InstallWorker(
             dest_dir=dest,
             source_mode="online" if self.rad_online.isChecked() else "offline",
             online_url=self._online_url,
             lang=self._lang,
-            theme=str(self.cmb_theme.currentData() or "auto"),
+            theme="auto",
             startup=self.chk_startup.isChecked(),
-            dyslexic=self.chk_dyslexic.isChecked(),
+            dyslexic=False,
             desktop_shortcut=self.chk_desktop.isChecked(),
-            install_agy=self.chk_agy.isChecked(),
-            install_claude=self.chk_claude.isChecked(),
+            install_agy=False,
+            install_claude=False,
         )
         self._worker.progress.connect(lambda pct, msg: (self.prog.setValue(pct), self.lbl_inst_status.setText(msg)))
         self._worker.finished_ok.connect(self._on_installed)
@@ -934,23 +930,57 @@ class InstallerWindow(QWidget):
         l.addWidget(QLabel(self._tr("maint_desc")))
 
         self.grp = QButtonGroup(self)
-        self.m_repair = QRadioButton(self._tr("opt_repair"))
-        self.m_update = QRadioButton(self._tr("opt_update"))
-        self.m_keep = QRadioButton(self._tr("opt_uninst_keep"))
-        self.m_data = QRadioButton(self._tr("opt_uninst_data"))
-        self.m_all = QRadioButton(self._tr("opt_uninst_all"))
-        for idx, rb in enumerate((self.m_repair, self.m_update, self.m_keep, self.m_data, self.m_all)):
+        self.m_repair = QRadioButton("1. Réparer Aizgere / CLI / Données")
+        self.m_update = QRadioButton("2. Mettre à jour Aizgere (dernière version GitHub)")
+        self.m_uninstall = QRadioButton("3. Désinstaller Aizgere")
+        for idx, rb in enumerate((self.m_repair, self.m_update, self.m_uninstall)):
             self.grp.addButton(rb, idx)
             l.addWidget(rb)
 
+        # Sub-card: Repair options
+        self.repair_card = QFrame()
+        self.repair_card.setObjectName("card")
+        rc_l = QVBoxLayout(self.repair_card)
+        rc_l.setContentsMargins(14, 10, 14, 10)
+        rc_l.setSpacing(6)
+        self.rep_grp = QButtonGroup(self)
+        self.r_reinstall_wipe = QRadioButton("Réinstaller Aizgere (supprimer les données locales)")
+        self.r_wipe_only = QRadioButton("Supprimer uniquement toutes les données (AizgereData)")
+        self.r_reinstall_agy = QRadioButton("Réinstaller Google Antigravity CLI (supprimer ses données)")
+        self.r_reinstall_claude = QRadioButton("Réinstaller Claude Code CLI (supprimer ses données)")
+        self.r_reinstall_wipe.setChecked(True)
+        for idx, rb in enumerate((self.r_reinstall_wipe, self.r_wipe_only, self.r_reinstall_agy, self.r_reinstall_claude)):
+            self.rep_grp.addButton(rb, idx)
+            rc_l.addWidget(rb)
+        l.addWidget(self.repair_card)
+
+        # Sub-card: Uninstall options
+        self.uninst_card = QFrame()
+        self.uninst_card.setObjectName("card")
+        uc_l = QVBoxLayout(self.uninst_card)
+        uc_l.setContentsMargins(14, 10, 14, 10)
+        uc_l.setSpacing(6)
+        self.chk_keep_data = QCheckBox("Conserver mes données locales (AizgereData)")
+        self.chk_keep_data.setChecked(True)
         self.chk_rm_agy = QCheckBox(self._tr("chk_rm_agy"))
         self.chk_rm_claude = QCheckBox(self._tr("chk_rm_claude"))
-        l.addWidget(self.chk_rm_agy)
-        l.addWidget(self.chk_rm_claude)
+        uc_l.addWidget(self.chk_keep_data)
+        uc_l.addWidget(self.chk_rm_agy)
+        uc_l.addWidget(self.chk_rm_claude)
+        l.addWidget(self.uninst_card)
+
+        def _sync_cards() -> None:
+            self.repair_card.setVisible(self.m_repair.isChecked())
+            self.uninst_card.setVisible(self.m_uninstall.isChecked())
+
+        for rb in (self.m_repair, self.m_update, self.m_uninstall):
+            rb.toggled.connect(_sync_cards)
+
         if self._maint_mode == "repair":
             self.m_repair.setChecked(True)
         else:
-            self.m_keep.setChecked(True)
+            self.m_uninstall.setChecked(True)
+        _sync_cards()
 
         self.m_prog = QProgressBar()
         self.m_status = QLabel("")
@@ -969,15 +999,24 @@ class InstallerWindow(QWidget):
 
     def _run_maintenance(self) -> None:
         install_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / APP_NAME
-        mode = "repair"
-        if self.m_update.isChecked():
+        if self.m_repair.isChecked():
+            if self.r_wipe_only.isChecked():
+                mode = "wipe_data"
+            elif self.r_reinstall_agy.isChecked():
+                mode = "reinstall_agy"
+            elif self.r_reinstall_claude.isChecked():
+                mode = "reinstall_claude"
+            else:
+                mode = "repair_wipe"
+        elif self.m_update.isChecked():
             mode = "update"
-        elif self.m_keep.isChecked():
-            mode = "uninst_keep"
-        elif self.m_data.isChecked():
-            mode = "uninst_data"
-        elif self.m_all.isChecked():
-            mode = "uninst_all"
+        else:
+            if self.chk_rm_agy.isChecked() or self.chk_rm_claude.isChecked():
+                mode = "uninst_all"
+            elif not self.chk_keep_data.isChecked():
+                mode = "uninst_data"
+            else:
+                mode = "uninst_keep"
 
         self.btn_exec.setEnabled(False)
         self._mworker = _MaintWorker(install_dir, mode, self.chk_rm_agy.isChecked(), self.chk_rm_claude.isChecked())

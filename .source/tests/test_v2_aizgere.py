@@ -19,7 +19,7 @@ def test_v2_aizgere_branding_defaults_and_legal_docs():
     from app.core.config import APP_NAME, APP_VERSION, DEFAULT_CONFIG
 
     assert APP_NAME == "Aizgere"
-    assert APP_VERSION == "2.1.0"
+    assert APP_VERSION == "2.2.0"
     assert DEFAULT_CONFIG["general"]["start_minimized"] is True
     assert DEFAULT_CONFIG["ui"]["hud_screen"] == "primary"
     assert DEFAULT_CONFIG["ui"]["hud_position"] == "top_center"
@@ -208,3 +208,45 @@ def test_v2_onboarding_warnings_ui_toggles_hud_grid_and_showcase_renders(qtbot, 
             if v is not None:
                 config.set(*k, value=v)
         apply_theme()
+
+
+def test_v2_2_quota_ring_theme_picker_stt_and_session_workspace(qtbot, tmp_path):
+    import numpy as np
+    from app.core.logger import conversation_logger
+    from app.core.stt import AudioRecorder, preprocess_audio
+    from app.ui.widgets import MorphBar, QuotaRingWidget, ThemePickerWidget
+
+    ring = QuotaRingWidget()
+    ring.set_quotas(86, 64, "Antigravity")
+    assert "86% (7 jours)" in ring.toolTip()
+    assert "64% (5 heures)" in ring.toolTip()
+
+    picker = ThemePickerWidget()
+    picker.set_theme("ocean_dark")
+    assert picker.current_theme() == "ocean_dark"
+
+    bar = MorphBar()
+    f = tmp_path / "notes.txt"
+    f.write_text("hello", encoding="utf-8")
+    bar.add_image(str(f))
+    assert len(bar._attached_images) == 1
+    assert "fichier" in bar._img_chip.text()
+
+    # Vectorized preprocess_audio keeps speech energy without 12x noise spike
+    t_arr = np.linspace(0, 0.5, 8000, dtype=np.float32)
+    sine = 0.05 * np.sin(2 * np.pi * 440 * t_arr)
+    cleaned = preprocess_audio(sine, src_rate=16000, target_rate=16000)
+    assert cleaned.shape == sine.shape
+    assert float(np.max(np.abs(cleaned))) <= 0.91
+
+    rec = AudioRecorder()
+    assert rec.PRE_ROLL_FRAMES == 14
+    assert rec.HANGOVER_FRAMES == 6
+
+    cid = "test_v22_ws_conv"
+    ws = str(tmp_path / "Session_test")
+    conversation_logger.save_conversation_message(cid, "user", "Bonjour", backend="antigravity", workspace_dir=ws)
+    loaded = conversation_logger.load_conversation(cid)
+    assert loaded is not None
+    assert loaded.get("workspace_dir") == ws
+    conversation_logger.delete_conversation(cid)

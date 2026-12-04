@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aizgere — Local Desktop AI Voice Assistant</title>
+  <link rel="icon" href="assets/icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <a class="brand" href="./">
+        <img src="assets/icon.png" alt="Aizgere" />
+        <span>Aizgere</span>
+      </a>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="btn" type="button">☀ Light</button>
+        <a class="btn" href="https://github.com/Pinou007/Aizgere" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </header>
+
+    <section class="hero">
+      <img class="logo" src="assets/icon.png" alt="Aizgere Logo" />
+      <div class="badge" data-i18n="badge">v2.2.0 • Open Source • 100% Local</div>
+      <h1 data-i18n="hero_title">Your voice-first desktop AI assistant.</h1>
+      <p data-i18n="hero_sub">Speak or type naturally. Aizgere connects locally to Google Antigravity and Anthropic Claude with real-time speech, floating HUD, and zero telemetry.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/Pinou007/Aizgere/releases/latest" data-i18n="dl_win">Download for Windows</a>
+        <a class="btn" href="https://github.com/Pinou007/Aizgere#linux" data-i18n="dl_linux">Linux Guide</a>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h3 data-i18n="f1_t">Fast Voice &amp; VAD</h3>
+        <p data-i18n="f1_d">Pre-roll speech buffering and vectorized noise reduction keep every syllable crisp across Google Speech, Whisper, and Windows SAPI.</p>
+      </div>
+      <div class="card">
+        <h3 data-i18n="f2_t">Isolated Multi-Account AI</h3>
+        <p data-i18n="f2_d">Run Google Antigravity and Claude Code in portable isolated CLI profiles with live 7-day and 5-hour quota ring monitoring.</p>
+      </div>
+      <div class="card">
+        <h3 data-i18n="f3_t">44 Languages &amp; Themes</h3>
+        <p data-i18n="f3_d">System/Light/Dark modes, 20 color swatches, native Windows Acrylic, OpenDyslexic support, and 44 built-in languages.</p>
+      </div>
+      <div class="card">
+        <h3 data-i18n="f4_t">100% Portable &amp; Private</h3>
+        <p data-i18n="f4_d">Every conversation gets its own Session folder inside AizgereData/. Zero telemetry, zero cloud tracking, GDPR-ready.</p>
+      </div>
+    </section>
+
+    <footer>
+      <span data-i18n="footer">Made by Pinou007 • Open Source (Non-Commercial) • contact@pinou007.fr</span>
+      <select id="lang-select" aria-label="Language"></select>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

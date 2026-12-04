@@ -19,11 +19,13 @@ import os
 import re
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Optional
 
 from PyQt6.QtCore import (
     QEasingCurve,
+    QEvent,
     QObject,
     QPoint,
     QPropertyAnimation,
@@ -33,7 +35,7 @@ from PyQt6.QtCore import (
     pyqtProperty,
     pyqtSignal,
 )
-from PyQt6.QtGui import QColor, QKeyEvent, QMouseEvent, QPainter, QPixmap, QTransform
+from PyQt6.QtGui import QColor, QImage, QKeyEvent, QMouseEvent, QPainter, QPen, QPixmap, QTransform
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -42,6 +44,7 @@ from PyQt6.QtWidgets import (
     QFormLayout,
     QFrame,
     QGraphicsOpacityEffect,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -65,10 +68,10 @@ from app.core.cli_auth import (
     verify_cli_connection,
     verify_model_selection,
 )
-from app.core.config import config
+from app.core.config import DATA_DIR, config
 from app.core.i18n import t
 from app.core.logger import conversation_logger
-from app.ui.theme import get_palette, svg_icon
+from app.ui.theme import get_palette, get_theme_swatches, svg_icon
 
 _BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent.parent.parent))
 ASSETS_DIR = _BASE_DIR / "assets"
@@ -775,6 +778,7 @@ class MorphBar(QFrame):
         self.setProperty("listening", "false")
         self.setMinimumHeight(52)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setAcceptDrops(True)
         self._attached_images: list[str] = []
 
         outer = QVBoxLayout(self)
@@ -816,6 +820,7 @@ class MorphBar(QFrame):
         self._input = QLineEdit()
         self._input.setObjectName("morph_input")
         self._input.returnPressed.connect(self._emit_send)
+        self._input.installEventFilter(self)
         tl.addWidget(self._input, 1)
 
         self._btn_mic = QPushButton()
@@ -866,9 +871,9 @@ class MorphBar(QFrame):
     def _pick_image(self) -> None:
         files, _ = QFileDialog.getOpenFileNames(
             self,
-            "Joindre des images",
+            "Joindre des fichiers",
             "",
-            "Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)",
+            "Tous les fichiers (*.*);;Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;Documents (*.pdf *.txt *.md *.docx *.csv *.json *.py)",
         )
         if files:
             self._attached_images.extend(files)
@@ -876,7 +881,8 @@ class MorphBar(QFrame):
 
     def add_image(self, path: str) -> None:
         if path and Path(path).exists():
-            self._attached_images.append(path)
+            if path not in self._attached_images:
+                self._attached_images.append(path)
             self._update_image_chip()
 
     def clear_images(self) -> None:
@@ -887,12 +893,76 @@ class MorphBar(QFrame):
         if self._attached_images:
             names = ", ".join(Path(x).name for x in self._attached_images[:2])
             extra = f" (+{len(self._attached_images) - 2})" if len(self._attached_images) > 2 else ""
-            self._img_chip.setText(f"{len(self._attached_images)} image(s) : {names}{extra}")
+            self._img_chip.setText(f"{len(self._attached_images)} fichier(s) : {names}{extra}")
             self._img_chip.show()
             self._btn_clear_img.show()
         else:
             self._img_chip.hide()
             self._btn_clear_img.hide()
+
+    def dragEnterEvent(self, event) -> None:
+        mime = event.mimeData()
+        if mime and (mime.hasUrls() or mime.hasImage() or mime.hasText()):
+            event.acceptProposedAction()
+            return
+        super().dragEnterEvent(event)
+
+    def dropEvent(self, event) -> None:
+        mime = event.mimeData()
+        if mime:
+            if mime.hasUrls():
+                added = False
+                for url in mime.urls():
+                    lp = url.toLocalFile()
+                    if lp and Path(lp).exists():
+                        self.add_image(lp)
+                        added = True
+                if added:
+                    event.acceptProposedAction()
+                    return
+            if mime.hasImage():
+                img = mime.imageData()
+                if isinstance(img, QImage) and not img.isNull():
+                    self._attach_clipboard_image(img)
+                    event.acceptProposedAction()
+                    return
+            if mime.hasText():
+                txt = mime.text().strip()
+                if txt:
+                    cur = self._input.text()
+                    self._input.setText(f"{cur} {txt}".strip() if cur else txt)
+                    event.acceptProposedAction()
+                    return
+        super().dropEvent(event)
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self._input and event.type() == QEvent.Type.KeyPress:
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier and event.key() == Qt.Key.Key_V:
+                cb = QApplication.clipboard()
+                if cb:
+                    mime = cb.mimeData()
+                    if mime and mime.hasUrls():
+                        added = False
+                        for url in mime.urls():
+                            lp = url.toLocalFile()
+                            if lp and Path(lp).exists():
+                                self.add_image(lp)
+                                added = True
+                        if added:
+                            return True
+                    if mime and mime.hasImage():
+                        img = cb.image()
+                        if not img.isNull():
+                            self._attach_clipboard_image(img)
+                            return True
+        return super().eventFilter(obj, event)
+
+    def _attach_clipboard_image(self, img: QImage) -> None:
+        clip_dir = DATA_DIR / "workspace" / "clipboard"
+        clip_dir.mkdir(parents=True, exist_ok=True)
+        out_path = clip_dir / f"paste_{int(time.time() * 1000)}.png"
+        if img.save(str(out_path), "PNG"):
+            self.add_image(str(out_path))
 
     def _emit_send(self) -> None:
         text = self._input.text().strip()
@@ -902,7 +972,7 @@ class MorphBar(QFrame):
             self.clear_images()
             if text and not imgs:
                 self.send_text.emit(text)
-            self.send_message.emit(text or "Analyse l'image jointe.", imgs)
+            self.send_message.emit(text or "Analyse les fichiers joints.", imgs)
 
     def set_text(self, text: str) -> None:
         self._input.setText(text)
@@ -942,8 +1012,8 @@ class MorphBar(QFrame):
 
         self._input.setPlaceholderText(t("main.input_placeholder"))
         self._input.setToolTip(f"{t('shortcuts.text_input')} ({hk_text})")
-        self._btn_img.setIcon(svg_icon("image", p["text_muted"], 18))
-        self._btn_img.setToolTip("Joindre une image")
+        self._btn_img.setIcon(svg_icon("plus", p["text_muted"], 18))
+        self._btn_img.setToolTip("Joindre des fichiers ou glisser-déposer")
         self._btn_clear_img.setIcon(svg_icon("close", p["text_muted"], 12))
         self._btn_mic.setIcon(svg_icon("mic", p["accent"], 19))
         self._btn_mic.setToolTip(f"{t('main.talk')} ({hk_voice})")
@@ -1048,6 +1118,10 @@ class ChatBubble(QFrame):
         self._is_user = is_user
         self._backend_name = (backend_name or "antigravity").lower()
         self._raw_text = text
+        self._display_len = len(text)
+        self._reveal_timer = QTimer(self)
+        self._reveal_timer.setInterval(16)
+        self._reveal_timer.timeout.connect(self._advance_reveal)
         self._image_paths = list(image_paths or [])
         self._enter_anim: Optional[QPropertyAnimation] = None
         self.setAutoFillBackground(False)
@@ -1176,9 +1250,36 @@ class ChatBubble(QFrame):
         super().leaveEvent(event)
 
     def set_text(self, text: str) -> None:
+        prev_len = len(self._raw_text)
         self._raw_text = text
         p = get_palette()
-        self._body.setText(_format_bubble_html(text, p))
+        animate = (
+            not self._is_user
+            and len(text) > prev_len
+            and config.get("general", "animations", default=True)
+            and os.environ.get("QT_QPA_PLATFORM") != "offscreen"
+        )
+        if not animate:
+            self._reveal_timer.stop()
+            self._display_len = len(text)
+            self._body.setText(_format_bubble_html(text, p))
+            return
+        if not self._reveal_timer.isActive():
+            self._display_len = min(prev_len, len(text))
+            self._reveal_timer.start()
+
+    def _advance_reveal(self) -> None:
+        target_len = len(self._raw_text)
+        if self._display_len >= target_len:
+            self._reveal_timer.stop()
+            return
+        remaining = target_len - self._display_len
+        step = max(3, min(48, remaining // 4 + 2))
+        self._display_len = min(target_len, self._display_len + step)
+        p = get_palette()
+        self._body.setText(_format_bubble_html(self._raw_text[:self._display_len], p))
+        if self._display_len >= target_len:
+            self._reveal_timer.stop()
 
     def text(self) -> str:
         return self._raw_text
@@ -1779,3 +1880,178 @@ class InlineAIProviderCard(QFrame):
             self._sig_auth_verified.emit(ok, detail, True)
 
         threading.Thread(target=_bg, daemon=True).start()
+
+
+class QuotaRingWidget(QWidget):
+    """Compact circular 5h quota progress ring with 7-day & 5-hour hover tooltip."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._pct_7d = 100
+        self._pct_5h = 100
+        self._provider = ""
+        self.setFixedSize(22, 22)
+        self.set_quotas(100, 100)
+
+    def set_quotas(self, pct_7d: int, pct_5h: int, provider_label: str = "") -> None:
+        self._pct_7d = max(0, min(100, int(pct_7d)))
+        self._pct_5h = max(0, min(100, int(pct_5h)))
+        self._provider = provider_label
+        prefix = f"{provider_label} • " if provider_label else ""
+        self.setToolTip(f"{prefix}Quota : {self._pct_7d}% (7 jours) • {self._pct_5h}% (5 heures)")
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        p = get_palette()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(3.0, 3.0, self.width() - 6.0, self.height() - 6.0)
+
+        track_pen = QPen(QColor(p["border"]), 2.6)
+        track_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(track_pen)
+        painter.drawEllipse(rect)
+
+        if self._pct_5h >= 50:
+            ring_color = QColor(p["accent"])
+        elif self._pct_5h >= 20:
+            ring_color = QColor(p["warning"])
+        else:
+            ring_color = QColor(p["danger"])
+
+        prog_pen = QPen(ring_color, 2.6)
+        prog_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(prog_pen)
+        span_angle = int(-(self._pct_5h / 100.0) * 360 * 16)
+        painter.drawArc(rect, 90 * 16, span_angle)
+        painter.end()
+
+
+class ThemePickerWidget(QWidget):
+    """System / Light / Dark mode selector + circular color swatch grid."""
+
+    theme_changed = pyqtSignal(str)
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._current_theme = "auto"
+        self._mode = "auto"
+        self._swatch_btns: dict[str, QPushButton] = {}
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(10)
+
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(6)
+        self._btn_auto = QPushButton("Système")
+        self._btn_light = QPushButton("Clair")
+        self._btn_dark = QPushButton("Sombre")
+        for key, btn in (("auto", self._btn_auto), ("light", self._btn_light), ("dark", self._btn_dark)):
+            btn.setCheckable(True)
+            btn.setMinimumHeight(30)
+            btn.clicked.connect(lambda _=False, m=key: self._on_mode_clicked(m))
+            mode_row.addWidget(btn)
+        mode_row.addStretch()
+        root.addLayout(mode_row)
+
+        self._swatch_wrap = QWidget()
+        self._grid = QGridLayout(self._swatch_wrap)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setSpacing(8)
+        root.addWidget(self._swatch_wrap)
+
+        self._build_swatches()
+        self.set_theme(str(config.get("general", "theme", default="auto")))
+
+    def _build_swatches(self) -> None:
+        for key, label, hex_col, _is_dark in get_theme_swatches():
+            btn = QPushButton()
+            btn.setFixedSize(26, 26)
+            btn.setToolTip(label)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _=False, k=key: self._on_swatch_clicked(k))
+            self._swatch_btns[key] = btn
+        self._relayout_swatches()
+
+    def _relayout_swatches(self) -> None:
+        while self._grid.count():
+            item = self._grid.takeAt(0)
+            if item and item.widget():
+                item.widget().hide()
+        cols = 10
+        idx = 0
+        for key, _label, _hex_col, is_dark in get_theme_swatches():
+            if self._mode == "light" and is_dark:
+                continue
+            if self._mode == "dark" and not is_dark:
+                continue
+            btn = self._swatch_btns[key]
+            btn.show()
+            self._grid.addWidget(btn, idx // cols, idx % cols)
+            idx += 1
+
+    def _on_mode_clicked(self, mode: str) -> None:
+        self._mode = mode
+        if mode == "auto":
+            self.set_theme("auto")
+            self.theme_changed.emit("auto")
+        elif mode == "light":
+            if self._current_theme in ("auto",) or any(k == self._current_theme and d for k, _, _, d in get_theme_swatches()):
+                self.set_theme("light")
+                self.theme_changed.emit("light")
+            else:
+                self._refresh_styles()
+        else:
+            if self._current_theme in ("auto",) or any(k == self._current_theme and not d for k, _, _, d in get_theme_swatches()):
+                self.set_theme("dark")
+                self.theme_changed.emit("dark")
+            else:
+                self._refresh_styles()
+
+    def _on_swatch_clicked(self, theme_key: str) -> None:
+        self.set_theme(theme_key)
+        self.theme_changed.emit(theme_key)
+
+    def set_theme(self, theme_key: str) -> None:
+        self._current_theme = theme_key or "auto"
+        if self._current_theme == "auto":
+            self._mode = "auto"
+        else:
+            for k, _, _, is_dark in get_theme_swatches():
+                if k == self._current_theme:
+                    self._mode = "dark" if is_dark else "light"
+                    break
+        self._relayout_swatches()
+        self._refresh_styles()
+
+    def current_theme(self) -> str:
+        return self._current_theme
+
+    def _refresh_styles(self) -> None:
+        p = get_palette()
+        for key, btn in (("auto", self._btn_auto), ("light", self._btn_light), ("dark", self._btn_dark)):
+            active = self._mode == key
+            btn.setChecked(active)
+            if active:
+                btn.setStyleSheet(
+                    f"QPushButton {{ background: {p['accent']}; color: #FFFFFF; border: 1px solid {p['accent']}; "
+                    f"border-radius: 6px; padding: 4px 14px; font-weight: 600; }}"
+                )
+            else:
+                btn.setStyleSheet(
+                    f"QPushButton {{ background: {p['surface']}; color: {p['text']}; border: 1px solid {p['border']}; "
+                    f"border-radius: 6px; padding: 4px 14px; }}"
+                    f"QPushButton:hover {{ border-color: {p['accent']}; }}"
+                )
+        for key, _label, hex_col, _is_dark in get_theme_swatches():
+            btn = self._swatch_btns.get(key)
+            if btn is None:
+                continue
+            selected = key == self._current_theme
+            border_col = p["accent"] if selected else p["border"]
+            bw = "2.5px" if selected else "1.5px"
+            btn.setStyleSheet(
+                f"QPushButton {{ background-color: {hex_col}; border: {bw} solid {border_col}; border-radius: 13px; }}"
+                f"QPushButton:hover {{ border: 2px solid {p['accent']}; }}"
+            )

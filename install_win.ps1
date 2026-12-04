@@ -1,4 +1,4 @@
-﻿# Aizgere v2.1.0 — Windows One-Line Installer (PowerShell)
+# Aizgere v2.1.0 — Windows One-Line Installer (PowerShell)
 $ErrorActionPreference = "Stop"
 $url = "https://github.com/Pinou007/Aizgere/releases/latest/download/Aizgere-Setup-2.1.0.exe"
 $tmp = Join-Path $env:TEMP "Aizgere-Setup-2.1.0.exe"

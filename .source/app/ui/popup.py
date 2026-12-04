@@ -72,6 +72,7 @@ from app.ui.widgets import (
     ChatBubble,
     MiniVoicePill,
     MorphBar,
+    QuotaRingWidget,
     ToastNotification,
     dispatch_to_main,
     init_main_dispatcher,
@@ -667,11 +668,14 @@ class VoicePopup(QMainWindow):
 
         self._cmb_quick_model = QComboBox()
         self._cmb_quick_model.setObjectName("quick_model_cmb")
-        self._cmb_quick_model.setMinimumWidth(200)
-        self._cmb_quick_model.setMaximumWidth(340)
+        self._cmb_quick_model.setMinimumWidth(160)
+        self._cmb_quick_model.setMaximumWidth(320)
         self._cmb_quick_model.setFixedHeight(28)
         self._cmb_quick_model.currentIndexChanged.connect(self._on_quick_model_changed)
         model_row.addWidget(self._cmb_quick_model)
+
+        self._quota_ring = QuotaRingWidget()
+        model_row.addWidget(self._quota_ring)
 
         self._credit_lbl = QLabel()
         self._credit_lbl.setObjectName("muted")
@@ -824,9 +828,7 @@ class VoicePopup(QMainWindow):
 
         backend_name = config.get("backend", "active", default="antigravity")
         _, pct_txt = get_account_display_and_credits(backend_name)
-        show_q = bool(config.get("ui", "show_quota", default=True))
-        self._credit_lbl.setText(f"{t('main.quota_label')}: {pct_txt}" if (show_q and pct_txt) else "")
-        self._credit_lbl.setVisible(show_q)
+        self._apply_quota_text(pct_txt)
         self._refresh_quota_async()
 
         self._populate_quick_selectors()
@@ -974,9 +976,17 @@ class VoicePopup(QMainWindow):
 
     def _apply_quota_text(self, pct_txt: str) -> None:
         show_q = bool(config.get("ui", "show_quota", default=True))
-        self._credit_lbl.setVisible(show_q)
+        self._quota_ring.setVisible(show_q)
+        self._credit_lbl.setVisible(show_q and self.width() >= 540)
+        bname = str(config.get("backend", "active", default="antigravity")).capitalize()
+        nums = [int(n) for n in re.findall(r"(\d+)\s*%", pct_txt or "")]
+        pct_7d = nums[0] if len(nums) >= 1 else 100
+        pct_5h = nums[1] if len(nums) >= 2 else pct_7d
+        self._quota_ring.set_quotas(pct_7d, pct_5h, bname)
         if show_q and pct_txt:
-            self._credit_lbl.setText(f"{t('main.quota_label')}: {pct_txt}")
+            self._credit_lbl.setText(f"{pct_5h}%")
+        else:
+            self._credit_lbl.setText("")
 
     def _refresh_quota_async(self, force: bool = False) -> None:
         bname = config.get("backend", "active", default="antigravity")
@@ -1024,19 +1034,77 @@ class VoicePopup(QMainWindow):
                 return
 
     def _open_history_menu(self) -> None:
-        menu = QMenu(self)
-        convs = conversation_logger.list_conversations(limit=25)
+        p = get_palette()
+        popup = QFrame(self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        popup.setObjectName("history_popup")
+        popup.setFixedWidth(340)
+        popup.setMaximumHeight(420)
+        popup.setStyleSheet(
+            f"QFrame#history_popup {{ background-color: {p['surface']}; border: 1px solid {p['border']}; border-radius: 10px; }}"
+        )
+        pl = QVBoxLayout(popup)
+        pl.setContentsMargins(12, 10, 12, 10)
+        pl.setSpacing(8)
+
+        hdr = QLabel(t("main.history_tooltip"))
+        hdr.setStyleSheet(f"font-weight: 700; font-size: 13px; color: {p['text']}; background: transparent;")
+        pl.addWidget(hdr)
+
+        convs = conversation_logger.list_conversations(limit=30)
         if not convs:
-            act = QAction(t("main.history_empty"), self)
-            act.setEnabled(False)
-            menu.addAction(act)
+            empty = QLabel(t("main.history_empty"))
+            empty.setObjectName("muted")
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty.setContentsMargins(8, 24, 8, 24)
+            pl.addWidget(empty)
         else:
+            sc = QScrollArea()
+            sc.setWidgetResizable(True)
+            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            sc.setMaximumHeight(340)
+            inner = QWidget()
+            inner.setStyleSheet("background: transparent;")
+            il = QVBoxLayout(inner)
+            il.setContentsMargins(0, 0, 2, 0)
+            il.setSpacing(5)
             for item in convs:
-                label = f"{item['title']}  ({item['count']})"
-                act = QAction(label, self)
-                act.triggered.connect(lambda _, cid=item["id"]: self.load_conversation(cid))
-                menu.addAction(act)
-        menu.exec(self._btn_history.mapToGlobal(self._btn_history.rect().bottomRight()))
+                row_card = QFrame()
+                row_card.setObjectName("card")
+                rc_l = QHBoxLayout(row_card)
+                rc_l.setContentsMargins(8, 6, 6, 6)
+                rc_l.setSpacing(6)
+
+                btn_open = QPushButton(item["title"])
+                btn_open.setStyleSheet(
+                    f"QPushButton {{ text-align: left; background: transparent; border: none; color: {p['text']}; font-weight: 500; }}"
+                    f"QPushButton:hover {{ color: {p['accent']}; }}"
+                )
+                btn_open.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn_open.clicked.connect(lambda _=False, cid=item["id"], pop=popup: (pop.close(), self.load_conversation(cid)))
+                rc_l.addWidget(btn_open, 1)
+
+                meta = QLabel(f"{item['count']}")
+                meta.setObjectName("muted")
+                meta.setStyleSheet(f"font-size: 11px; color: {p['text_muted']}; background: transparent;")
+                rc_l.addWidget(meta)
+
+                btn_del = QPushButton()
+                btn_del.setObjectName("ghost_icon")
+                btn_del.setFixedSize(22, 22)
+                btn_del.setIcon(svg_icon("trash", p["text_muted"], 13))
+                btn_del.clicked.connect(
+                    lambda _=False, cid=item["id"], w=row_card: (conversation_logger.delete_conversation(cid), w.hide())
+                )
+                rc_l.addWidget(btn_del)
+                il.addWidget(row_card)
+            il.addStretch()
+            sc.setWidget(inner)
+            pl.addWidget(sc)
+
+        popup.adjustSize()
+        pos = self._btn_history.mapToGlobal(self._btn_history.rect().bottomRight())
+        popup.move(pos.x() - popup.width(), pos.y() + 6)
+        popup.show()
 
     def load_conversation(self, conv_id: str) -> None:
         data = conversation_logger.load_conversation(conv_id)
@@ -1051,6 +1119,14 @@ class VoicePopup(QMainWindow):
                 item.widget().deleteLater()
         self._current_bubble = None
         self._conv_id = conv_id
+        ws_dir = str(data.get("workspace_dir", "")).strip()
+        if ws_dir:
+            try:
+                Path(ws_dir).mkdir(parents=True, exist_ok=True)
+                config.set("workspace", "current_dir", value=ws_dir)
+                self._folder_row.set_path(ws_dir)
+            except Exception:
+                pass
         msgs = data.get("messages", [])
         for msg in msgs:
             is_u = msg.get("role") == "user"
@@ -1110,6 +1186,8 @@ class VoicePopup(QMainWindow):
         self._worker.cancel()
         self._worker.reset_session_prompt(sent=False)
         self._conv_id = datetime.now().strftime("conv_%Y%m%d_%H%M%S_%f")
+        new_dir = init_session_workspace()
+        self._folder_row.set_path(new_dir)
         self._clear_reply_context()
         self._bubbles.clear()
         while self._chat_layout.count():
@@ -1119,7 +1197,7 @@ class VoicePopup(QMainWindow):
         self._current_bubble = None
         self._set_conversation_active(False)
         self.show_chat()
-        conversation_logger.log_event("UI", "New chat started")
+        conversation_logger.log_event("UI", "New chat started", new_dir)
 
     def trigger_voice(self) -> None:
         self._headless_mode = False
@@ -1178,7 +1256,8 @@ class VoicePopup(QMainWindow):
         self._add_bubble(t("main.user_label"), display_text, is_user=True, image_paths=image_paths)
         conversation_logger.log("USER", display_text)
         bname = config.get("backend", "active", default="antigravity")
-        conversation_logger.save_conversation_message(self._conv_id, "user", display_text, backend=bname)
+        ws_cur = str(config.get("workspace", "current_dir", default=""))
+        conversation_logger.save_conversation_message(self._conv_id, "user", display_text, backend=bname, workspace_dir=ws_cur)
         self._current_bubble = self._add_bubble(t("main.ai_label"), "...", is_user=False)
         self._worker.submit_text(submit_text, image_paths=image_paths)
 
@@ -1212,7 +1291,8 @@ class VoicePopup(QMainWindow):
         self._add_bubble(t("main.user_label"), text, is_user=True)
         conversation_logger.log("USER", text)
         bname = config.get("backend", "active", default="antigravity")
-        conversation_logger.save_conversation_message(self._conv_id, "user", text, backend=bname)
+        ws_cur = str(config.get("workspace", "current_dir", default=""))
+        conversation_logger.save_conversation_message(self._conv_id, "user", text, backend=bname, workspace_dir=ws_cur)
         self._current_bubble = self._add_bubble(t("main.ai_label"), "...", is_user=False)
 
     def _on_token(self, chunk: str) -> None:
@@ -1233,7 +1313,8 @@ class VoicePopup(QMainWindow):
             conversation_logger.log("ASSISTANT", full_text)
             bname = config.get("backend", "active", default="antigravity")
             _, pct_txt = get_account_display_and_credits(bname)
-            conversation_logger.save_conversation_message(self._conv_id, "assistant", full_text, backend=bname, quota=pct_txt)
+            ws_cur = str(config.get("workspace", "current_dir", default=""))
+            conversation_logger.save_conversation_message(self._conv_id, "assistant", full_text, backend=bname, quota=pct_txt, workspace_dir=ws_cur)
             self._apply_quota_text(pct_txt)
             self._refresh_quota_async(force=True)
             self._refresh_jump_list_async()

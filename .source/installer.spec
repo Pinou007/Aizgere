@@ -30,7 +30,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='Aizgere-Setup-2.1.0',
+    name='Aizgere-Setup-2.2.0',
     debug=False,
     strip=False,
     upx=True,

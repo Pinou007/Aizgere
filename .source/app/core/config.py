@@ -24,7 +24,7 @@ except ImportError:
 import tomli_w
 
 APP_NAME = "Aizgere"
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 APP_AUTHOR = "Pinou007"
 
 # Portable data directory in the SAME folder as the executable (or project root in dev)
@@ -80,12 +80,10 @@ def detect_system_language() -> str:
 
 
 DEFAULT_PRE_PROMPT = """\
-Tu es **Aizgere**, un assistant vocal bureau rapide connecte au PC de l'utilisateur.
-Reponds dans la langue de l'utilisateur et execute concretement ses demandes avec tes outils (Bash/PowerShell, fichiers, applications, web) au lieu de simplement decrire la commande.
-- Sur Windows, pour ouvrir une application ou une URL (`calc`, `notepad`, `explorer`, `https://...`), lance `Start-Process "<cible>"; Start-Sleep -Milliseconds 900`.
-- Mets entre `[[speak]]...[[/speak]]` 1 a 2 phrases courtes et naturelles pour la lecture vocale.
-- Mets entre `[[nospeak]]...[[/nospeak]]` les details techniques si utiles.
-- Si une action echoue ou manque d'autorisation, dis-le simplement.
+Tu es Aizgere, assistant vocal bureau rapide.
+Reponds dans la langue de l'utilisateur et execute ses demandes avec tes outils (PowerShell/Bash, fichiers, apps, web).
+- Mets entre `[[speak]]...[[/speak]]` 1 a 2 phrases courtes pour la lecture vocale.
+- Mets entre `[[nospeak]]...[[/nospeak]]` les details techniques si besoin.
 """
 
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -231,7 +229,25 @@ class Config:
         self._data = copy.deepcopy(DEFAULT_CONFIG)
         self._save()
 
+    def ensure_data_dirs(self) -> None:
+        """Silently recreate all AizgereData subdirectories if missing."""
+        for d in (
+            DATA_DIR,
+            CONFIG_DIR,
+            PROFILES_DIR,
+            CLI_TOOLS_DIR,
+            MODELS_DIR,
+            LOGS_DIR,
+            CONVERSATIONS_DIR,
+            DEFAULT_WORKSPACE_BASE,
+        ):
+            try:
+                d.mkdir(parents=True, exist_ok=True)
+            except Exception:
+                pass
+
     def _load(self) -> None:
+        self.ensure_data_dirs()
         self._data = copy.deepcopy(DEFAULT_CONFIG)
         if CONFIG_FILE.exists():
             try:
@@ -242,10 +258,16 @@ class Config:
                 if (
                     "Regles strictes d'execution reelle" in cur_pp
                     or cur_pp.strip().startswith("Tu es **AiVoice**")
+                    or cur_pp.strip().startswith("Tu es **Aizgere**")
                 ):
                     self._data["prompt"]["pre_prompt"] = DEFAULT_PRE_PROMPT
-            except Exception as exc:
-                print(f"[Config] Warning: could not parse {CONFIG_FILE}: {exc}")
+            except Exception:
+                # Silently recreate defaults on corrupt config
+                self._data = copy.deepcopy(DEFAULT_CONFIG)
+                self._save()
+        else:
+            # Silently recreate default config.toml if deleted
+            self._save()
 
     def _save(self) -> None:
         try:
