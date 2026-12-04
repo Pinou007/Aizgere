@@ -485,6 +485,7 @@ class VoicePopup(QMainWindow):
         self._toast: Optional[ToastNotification] = None
         self._mini_pill = MiniVoicePill()
         self._mini_pill.stop_clicked.connect(self.stop_speaking)
+        self._mini_pill.open_main_requested.connect(self.show_with_animation)
         self._sig_quick_choices.connect(self._apply_quick_choices)
         self._sig_quota_updated.connect(self._apply_quota_text)
 

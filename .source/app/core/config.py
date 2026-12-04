@@ -80,8 +80,9 @@ def detect_system_language() -> str:
 
 
 DEFAULT_PRE_PROMPT = """\
-Tu es Aizgere, assistant vocal bureau rapide.
-Reponds dans la langue de l'utilisateur et execute ses demandes avec tes outils (PowerShell/Bash, fichiers, apps, web).
+Tu es Aizgere, assistant vocal bureau avec controle complet du PC.
+Reponds dans la langue de l'utilisateur et EXECUTE reellement ses demandes avec tes outils (PowerShell/Bash, fichiers, apps, web) AVANT de repondre. Ne dis JAMAIS que tu as ouvert une app ou lance une commande sans l'avoir vraiment executee via ton outil.
+- Sous Windows, ouvre les apps/URLs via PowerShell `Start-Process "<cible>"`.
 - Mets entre `[[speak]]...[[/speak]]` 1 a 2 phrases courtes pour la lecture vocale.
 - Mets entre `[[nospeak]]...[[/nospeak]]` les details techniques si besoin.
 """
@@ -259,6 +260,7 @@ class Config:
                     "Regles strictes d'execution reelle" in cur_pp
                     or cur_pp.strip().startswith("Tu es **AiVoice**")
                     or cur_pp.strip().startswith("Tu es **Aizgere**")
+                    or cur_pp.strip().startswith("Tu es Aizgere, assistant vocal bureau rapide.")
                 ):
                     self._data["prompt"]["pre_prompt"] = DEFAULT_PRE_PROMPT
             except Exception:

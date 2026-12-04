@@ -486,6 +486,7 @@ class MiniVoicePill(QWidget):
     """
 
     stop_clicked = pyqtSignal()
+    open_main_requested = pyqtSignal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -494,20 +495,24 @@ class MiniVoicePill(QWidget):
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.Tool
             | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.WindowTransparentForInput
             | Qt.WindowType.WindowDoesNotAcceptFocus
         )
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Double-cliquez pour ouvrir Aizgere")
         self.setMinimumWidth(210)
         self.setMaximumWidth(310)
 
         self._anim: Optional[QPropertyAnimation] = None
+        self._fading_out = False
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
         self._hide_timer.setInterval(4200)
         self._hide_timer.timeout.connect(self._fade_out_and_hide)
+        self._watchdog_timer = QTimer(self)
+        self._watchdog_timer.setSingleShot(True)
+        self._watchdog_timer.timeout.connect(self._fade_out_and_hide)
 
         vl = QVBoxLayout(self)
         vl.setContentsMargins(14, 8, 14, 8)
@@ -594,18 +599,39 @@ class MiniVoicePill(QWidget):
     def _fade_to(self, target_opacity: float, duration: int = 180, hide_after: bool = False) -> None:
         if self._anim is not None:
             self._anim.stop()
+        self._fading_out = hide_after
+        if not config.get("general", "animations", default=True) or os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            self.setWindowOpacity(target_opacity)
+            if hide_after:
+                self.hide()
+            return
         anim = QPropertyAnimation(self, b"windowOpacity", self)
         anim.setDuration(duration)
         anim.setStartValue(float(self.windowOpacity()))
         anim.setEndValue(target_opacity)
         anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         if hide_after:
-            anim.finished.connect(self.hide)
+            anim.finished.connect(self._finish_hide)
+            QTimer.singleShot(duration + 60, self._finish_hide)
         self._anim = anim
         anim.start()
 
+    def _finish_hide(self) -> None:
+        if self._fading_out:
+            self._fading_out = False
+            self.hide()
+
     def _fade_out_and_hide(self) -> None:
+        self._watchdog_timer.stop()
+        self._hide_timer.stop()
         self._fade_to(0.0, duration=260, hide_after=True)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        self._watchdog_timer.stop()
+        self._hide_timer.stop()
+        self.hide()
+        self.open_main_requested.emit()
+        event.accept()
 
     def push_level(self, level: float) -> None:
         self._waveform.push_level(level)
@@ -643,6 +669,7 @@ class MiniVoicePill(QWidget):
 
         if status == "listening":
             self._hide_timer.stop()
+            self._watchdog_timer.start(30000)
             self._icon.setPixmap(svg_icon("mic", p["accent"], 15).pixmap(15, 15))
             self._text_lbl.hide()
             self._text_lbl.setText("")
@@ -656,6 +683,7 @@ class MiniVoicePill(QWidget):
             self._fade_to(0.88, duration=180)
         elif status == "processing":
             self._hide_timer.stop()
+            self._watchdog_timer.start(45000)
             self._icon.setPixmap(svg_icon("cpu", p["accent"], 15).pixmap(15, 15))
             self._waveform.set_active(False)
             self._waveform.hide()
@@ -668,6 +696,7 @@ class MiniVoicePill(QWidget):
             self._fade_to(0.88, duration=160)
         elif status == "speaking":
             self._hide_timer.stop()
+            self._watchdog_timer.start(20000)
             self._icon.setPixmap(svg_icon("volume", p["accent"], 15).pixmap(15, 15))
             self._waveform.hide()
             self._status_lbl.setText(t("status.speaking"))
@@ -678,6 +707,7 @@ class MiniVoicePill(QWidget):
             self._apply_topmost_backdrop()
             self._fade_to(0.88, duration=160)
         else:
+            self._watchdog_timer.stop()
             self._waveform.set_active(False)
             # Keep quick AI response readable briefly before fading out!
             if self._text_lbl.isVisible() and self._text_lbl.text().strip():

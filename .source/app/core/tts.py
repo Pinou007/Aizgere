@@ -86,16 +86,22 @@ def _parse_volume_pct(raw) -> int:
 
 
 def clean_markdown_for_speech(text: str) -> str:
-    """Strip non-spoken [[nospeak]] blocks, fenced code blocks, and Markdown punctuation."""
-    cleaned = re.sub(r"\[\[nospeak\]\][\s\S]*?\[\[/nospeak\]\]", " ", text, flags=re.IGNORECASE)
-    cleaned = re.sub(r"\[\[/?speak\]\]", " ", cleaned, flags=re.IGNORECASE)
+    """Strip non-spoken [[nospeak]] blocks, URLs, code blocks, and Markdown punctuation for natural TTS."""
+    speak_blocks = re.findall(r"\[\[speak\]\]([\s\S]*?)\[\[/speak\]\]", text, flags=re.IGNORECASE)
+    if speak_blocks:
+        cleaned = " ".join(speak_blocks)
+    else:
+        cleaned = re.sub(r"\[\[nospeak\]\][\s\S]*?\[\[/nospeak\]\]", " ", text, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\[\[/?speak\]\]", " ", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"```[\s\S]*?```", " ", cleaned)
     cleaned = re.sub(r"`([^`]+)`", r"\1", cleaned)
     cleaned = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", cleaned)
     cleaned = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", cleaned)
+    cleaned = re.sub(r"https?://\S+", "", cleaned)
+    cleaned = re.sub(r"[A-Za-z]:\\(?:[^\s\\/:*?\"<>|]+\\)*([^\s\\/:*?\"<>|]+)", r"\1", cleaned)
     cleaned = re.sub(r"^#{1,6}\s+", "", cleaned, flags=re.MULTILINE)
-    cleaned = re.sub(r"[*_~]{1,3}", "", cleaned)
-    cleaned = re.sub(r"^\s*[-+•>]\s+", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"[*_~|>]+", " ", cleaned)
+    cleaned = re.sub(r"^\s*[-+•]\s+", "", cleaned, flags=re.MULTILINE)
     cleaned = re.sub(r"\s+", " ", cleaned)
     return cleaned.strip()
 
@@ -223,9 +229,29 @@ class TTSPlayer:
         voice = str(config.get("tts", "voice", default="fr-FR-DeniseNeural"))
         if not voice or "-" not in voice or "_" in voice:
             lang_cfg = str(config.get("general", "language", default="fr")).lower()
-            voice = "fr-FR-DeniseNeural" if lang_cfg == "fr" else "en-US-AriaNeural"
-        rate = str(config.get("tts", "rate", default="+25%"))
-        pitch = str(config.get("tts", "pitch", default="+0Hz"))
+            default_map = {
+                "fr": "fr-FR-DeniseNeural",
+                "en": "en-US-AriaNeural",
+                "es": "es-ES-ElviraNeural",
+                "de": "de-DE-KatjaNeural",
+                "it": "it-IT-ElsaNeural",
+                "pt": "pt-BR-FranciscaNeural",
+                "ja": "ja-JP-NanamiNeural",
+                "ko": "ko-KR-SunHiNeural",
+                "zh": "zh-CN-XiaoxiaoNeural",
+                "ar": "ar-SA-ZariyahNeural",
+            }
+            voice = default_map.get(lang_cfg, "en-US-AriaNeural")
+        rate = str(config.get("tts", "rate", default="+25%")).strip() or "+0%"
+        if not rate.startswith(("+", "-")):
+            rate = f"+{rate}"
+        if not rate.endswith("%"):
+            rate = f"{rate}%"
+        pitch = str(config.get("tts", "pitch", default="+0Hz")).strip() or "+0Hz"
+        if not pitch.startswith(("+", "-")):
+            pitch = f"+{pitch}"
+        if not pitch.endswith("Hz"):
+            pitch = f"{pitch}Hz"
 
         communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
         audio_buf = io.BytesIO()
@@ -321,15 +347,24 @@ class TTSPlayer:
         vol_gain = max(0.0, min(1.5, _parse_volume_pct(config.get("tts", "volume", default=100)) / 100.0))
 
         try:
+            import numpy as np
             audio_buf.seek(0)
             data, samplerate = sf.read(audio_buf, dtype="float32")
             if vol_gain != 1.0:
-                data = data * vol_gain
+                data = np.clip(data * vol_gain, -0.98, 0.98)
             src_ch = 1 if data.ndim == 1 else data.shape[1]
             target_dev, target_sr, target_ch = pick_compatible_output_params(
                 out_dev, preferred_rate=int(samplerate), preferred_channels=src_ch
             )
             adapted = resample_and_adapt_audio(data, int(samplerate), target_sr, target_ch)
+            # Soft 8ms fade-in/out to eliminate speaker pop/click
+            fade_n = min(int(target_sr * 0.008), len(adapted) // 4)
+            if fade_n > 1:
+                ramp = np.linspace(0.0, 1.0, fade_n, dtype=np.float32)
+                if adapted.ndim == 2:
+                    ramp = ramp[:, None]
+                adapted[:fade_n] *= ramp
+                adapted[-fade_n:] *= ramp[::-1]
             idx = 0
             block = max(256, int(target_sr * 0.05))
             with sd.OutputStream(

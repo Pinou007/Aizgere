@@ -1336,11 +1336,16 @@ class SettingsView(QWidget):
         local_tab = QWidget()
         lt_l = QVBoxLayout(local_tab)
         lt_l.setContentsMargins(8, 8, 8, 8)
-        terms_view = QTextBrowser()
-        terms_view.setOpenExternalLinks(True)
-        terms_view.setMarkdown(terms_text)
-        terms_view.setMinimumHeight(240)
-        lt_l.addWidget(terms_view)
+        self._terms_view = QTextBrowser()
+        self._terms_view.setOpenExternalLinks(True)
+        self._terms_view.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+            | Qt.TextInteractionFlag.TextSelectableByKeyboard
+            | Qt.TextInteractionFlag.LinksAccessibleByMouse
+        )
+        self._terms_view.setMarkdown(self._load_localized_terms())
+        self._terms_view.setMinimumHeight(240)
+        lt_l.addWidget(self._terms_view)
         tabs.addTab(local_tab, "Conditions locales")
 
         online_tab = QWidget()
@@ -1388,6 +1393,24 @@ class SettingsView(QWidget):
         layout.addWidget(card_3p)
         layout.addStretch()
         return w
+
+    def _load_localized_terms(self) -> str:
+        import json
+        tp = ASSETS_DIR / "terms_i18n.json"
+        if tp.exists():
+            try:
+                data = json.loads(tp.read_text(encoding="utf-8", errors="ignore"))
+                lang = str(config.get("general", "language", default="fr") or "fr").lower()
+                if lang in data:
+                    return str(data[lang])
+                if "en" in data:
+                    return str(data["en"])
+            except Exception:
+                pass
+        doc_path = Path(__file__).resolve().parents[3] / ".documentation" / "CONDITIONS_UTILISATION_RGPD.md"
+        if doc_path.exists():
+            return doc_path.read_text(encoding="utf-8", errors="ignore")
+        return "# Terms — Aizgere\n\nPinou007 (`contact@pinou007.fr`)"
 
     def _build_credits_page(self) -> QWidget:
         p = get_palette()
@@ -1572,6 +1595,8 @@ class SettingsView(QWidget):
         self._credits_body.setText(self._UPDATED_CREDITS_TEXT)
         if hasattr(self, "_terms_title"):
             self._terms_title.setText(t("terms.title"))
+        if hasattr(self, "_terms_view"):
+            self._terms_view.setMarkdown(self._load_localized_terms())
         if hasattr(self, "_theme_picker"):
             self._theme_picker._refresh_styles()
         if hasattr(self, "_hud_grid"):

@@ -1,36 +1,65 @@
 <p align="center">
-  <img src="docs/assets/icon.png" width="84" alt="Aizgere Logo" />
+  <img src="docs/assets/icon.png" width="92" alt="Aizgere Logo" />
 </p>
 
 <h1 align="center">Aizgere</h1>
 
 <p align="center">
-  <strong>Fast, portable, voice-first desktop AI assistant for Windows &amp; Linux.</strong><br/>
-  Zero telemetry · 100% local data (`AizgereData/`) · Google Antigravity &amp; Anthropic Claude
+  <strong>Voice-first, ultra-fast desktop AI assistant for Windows &amp; Linux.</strong><br/>
+  Zero telemetry · 100% local portable storage (<code>AizgereData/</code>) · Real OS execution via Google Antigravity &amp; Anthropic Claude
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Version-v2.2.0-F97316?style=for-the-badge" alt="Version v2.2.0" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-18181B?style=for-the-badge" alt="Windows and Linux" />
+  <img src="https://img.shields.io/badge/Languages-44%20Built--in-18181B?style=for-the-badge" alt="44 Languages" />
+  <img src="https://img.shields.io/badge/Privacy-Zero%20Telemetry%20(GDPR)-10B981?style=for-the-badge" alt="Zero Telemetry GDPR" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/Pinou007/Aizgere/releases/latest">
+    <img src="https://img.shields.io/badge/%E2%AC%87%20Download%20Aizgere%20v2.2.0-Windows%20Setup%20%26%20Portable-F97316?style=for-the-badge" alt="Download Aizgere v2.2.0" />
+  </a>
 </p>
 
 ---
 
-## Why Aizgere?
+## Preview
 
-- **Clean Ollama-inspired UI with native Windows Acrylic** — Borderless transparent chat, smooth AI text reveal, and a discrete floating voice HUD pill (`²+F2`) that works without opening the main window.
-- **Crisp Speech-to-Text &amp; Natural TTS** — Pre-speech ring buffer + hangover VAD hysteresis + vectorized noise reduction so words are never clipped. Supports Google Speech Recognition, local `faster-whisper`, Windows Speech, Microsoft Edge Neural TTS, Windows SAPI5, and Google TTS.
-- **Isolated Multi-Account AI Backends** — Connect Google Antigravity CLI (`agy`) and Anthropic Claude Code CLI (`claude`) in portable isolated profiles, complete with a compact **5-hour quota ring** (and 7-day / 5-hour hover breakdown).
-- **Per-Conversation Session Workspaces** — Every New Chat creates its own `Session_YYYY-MM-DD_HH-MM-SS` folder, saved and restored with your conversation history.
-- **Universal Attach (`+`), Drag &amp; Drop, and `Ctrl+V` Paste** — Drop or paste files, documents, clipboard images, or text directly into the chat bar.
-- **44 Languages &amp; Accessibility** — Automatic OS language detection, script-aware font fallbacks, System / Light / Dark modes with 20 circular color swatches, and reliable **OpenDyslexic** toggle.
-- **Self-Healing Portable Config** — If `config.toml` or `AizgereData/` directories are missing, Aizgere silently recreates clean defaults on launch.
+<p align="center">
+  <img src=".documentation/images/preview_chat_dark.png" width="820" alt="Aizgere Transparent Acrylic Chat" />
+</p>
+
+<p align="center">
+  <img src=".documentation/images/preview_appearance_hud.png" width="820" alt="Aizgere Settings, Themes & Floating HUD" />
+</p>
 
 ---
 
-## Windows Installation
+## Why Choose Aizgere?
 
-1. Download **`Aizgere-Setup-2.2.0.exe`** (recommended) or **`Aizgere-2.2.0-win64-portable.zip`** from the [Releases](https://github.com/Pinou007/Aizgere/releases/latest) page.
-2. Run the setup wizard (4 simple steps: Language, Install Path &amp; Startup, Terms &amp; GDPR, Install).
-3. Manage repairs, CLI reinstalls, updates, or clean uninstalls anytime from Windows *Programs &amp; Features* or `Aizgere-Uninstall.exe`.
+| | Feature | What You Get |
+|---|---|---|
+| 🎙️ | **Crystal-Clear Voice + Pre-Roll VAD** | `0.42s` pre-speech ring buffer + hangover hysteresis + vectorized noise reduction so no word is ever clipped. Supports Google Speech, local `faster-whisper`, and Windows SAPI. |
+| ⚡ | **Real Autonomous OS Control** | Executes real PowerShell/Bash commands, launches desktop apps, edits files, and browses via **Google Antigravity CLI (`agy`)** and **Anthropic Claude Code (`claude`)** with full autonomous permissions. |
+| 🫧 | **Headless Floating Voice Pill (`²+F2`)** | Speak from anywhere without opening the main window — live waveform, quick AI reply, auto-dismiss, and **double-click** to jump straight into the full chat window. |
+| 🔊 | **Natural Neural & Offline TTS** | Microsoft Edge Neural voices, Google TTS, and offline Windows SAPI5 with smart Markdown/URL sanitization and smooth fade-in/out audio playback. |
+| 🟢 | **Live Quota Ring & Session Folders** | Compact 5-hour progress ring (with 7-day / 5-hour hover tooltip) + automatic per-conversation `Session_YYYY-MM-DD_HH-MM-SS` workspace folders. |
+| 📎 | **Universal `+` Attach, Drag & Drop & `Ctrl+V`** | Drop or paste files, documents, clipboard images, or text directly into the chat bar. |
+| 🎨 | **20 Circular Themes + Windows Acrylic** | System / Light / Dark modes, 20 color swatches, true native Windows 11 Acrylic & blur sliders, 44 languages, and reliable **OpenDyslexic** toggle. |
+| 🛡️ | **100% Portable & GDPR-Ready** | Self-healing `AizgereData/` folder (config, logs, sessions). Zero telemetry, zero tracking, zero ads. |
+
+---
+
+## Download & Install
+
+### Windows
+1. Click **[Download Aizgere v2.2.0](https://github.com/Pinou007/Aizgere/releases/latest)** and run **`Aizgere-Setup-2.2.0.exe`** (or extract **`Aizgere-2.2.0-win64-portable.zip`**).
+2. Complete the 4-step wizard (Language, Install Path &amp; Startup, Multilingual Markdown Terms &amp; GDPR, Install).
+3. Need to repair, update, reinstall CLI tools, or uninstall? Run `Aizgere-Uninstall.exe` or open Windows *Programs &amp; Features*.
 
 <a id="linux"></a>
-## Linux Installation
+### Linux
 
 ```bash
 git clone https://github.com/Pinou007/Aizgere.git
@@ -38,11 +67,9 @@ cd Aizgere
 bash .source/install_aizgere_linux.sh
 ```
 
-Or build from source on Linux using `.source/build_linux.sh` (Python 3.11+, PyQt6, PortAudio).
-
 ---
 
-## Run from Source (Development)
+## Run from Source &amp; Tests
 
 ```powershell
 cd .source
@@ -51,7 +78,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe main.py --show
 ```
 
-Run tests:
+Run the test suite:
 
 ```powershell
 .\.source\.venv\Scripts\python.exe -m pytest .source\tests -v
@@ -62,4 +89,4 @@ Run tests:
 ## License &amp; Privacy (GDPR)
 
 - **Open Source (Non-Commercial):** Free to use, study, modify, and share non-commercially with attribution to **Pinou007** (`Aizgere`). Commercial use requires prior written permission (`contact@pinou007.fr`).
-- **Zero Telemetry:** All settings, logs, and conversations remain locally in `AizgereData/`. See [CONDITIONS_UTILISATION_RGPD.md](.documentation/CONDITIONS_UTILISATION_RGPD.md).
+- **Zero Telemetry:** All data stays locally in `AizgereData/`. Full legal &amp; GDPR terms: [CONDITIONS_UTILISATION_RGPD.md](.documentation/CONDITIONS_UTILISATION_RGPD.md).

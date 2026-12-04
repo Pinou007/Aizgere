@@ -250,3 +250,25 @@ def test_v2_2_quota_ring_theme_picker_stt_and_session_workspace(qtbot, tmp_path)
     assert loaded is not None
     assert loaded.get("workspace_dir") == ws
     conversation_logger.delete_conversation(cid)
+
+
+def test_v2_2_1_pill_double_click_tts_clean_and_terms_44(qtbot):
+    from app.core.tts import clean_markdown_for_speech
+    from app.ui.widgets import MiniVoicePill
+
+    pill = MiniVoicePill()
+    opened = []
+    pill.open_main_requested.connect(lambda: opened.append(True))
+    qtbot.mouseDClick(pill, __import__("PyQt6.QtCore").QtCore.Qt.MouseButton.LeftButton)
+    assert opened == [True]
+    assert hasattr(pill, "_watchdog_timer")
+
+    spoken = clean_markdown_for_speech("[[speak]]Bonjour ![[/speak]] [[nospeak]]https://example.com/secret[[/nospeak]]")
+    assert spoken == "Bonjour !"
+
+    terms_data = json.loads((ROOT_DIR / ".source" / "assets" / "terms_i18n.json").read_text(encoding="utf-8"))
+    assert len(terms_data) >= 44
+    assert "fr" in terms_data and "en" in terms_data
+    assert (ROOT_DIR / "index.html").exists()
+    assert (ROOT_DIR / "CNAME").exists()
+    assert (ROOT_DIR / "404.html").exists()

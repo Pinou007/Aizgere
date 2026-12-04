@@ -11,6 +11,8 @@ a = Analysis(
     datas=[
         (str(SRC / 'assets' / 'icon.ico'), 'assets'),
         (str(SRC / 'assets' / 'icon.png'), 'assets'),
+        (str(SRC / 'assets' / 'terms_i18n.json'), 'assets'),
+        (str(SRC / 'assets' / 'lang'), 'assets/lang'),
         (str(ROOT / '.documentation' / 'CONDITIONS_UTILISATION_RGPD.md'), '.'),
         (str(ROOT / 'build' / 'Aizgere_payload.zip'), '.'),
     ],

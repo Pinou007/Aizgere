@@ -133,7 +133,7 @@ class AntigravityBackend(BaseBackend):
         if effort and model_supports_effort("antigravity", chosen_model) and not model_has_baked_effort(chosen_model):
             cmd += ["--effort", effort]
         if admin_mode and not ask_conf:
-            cmd += ["--dangerously-skip-permissions"]
+            cmd += ["--dangerously-skip-permissions", "--mode", "auto"]
         else:
             cmd += ["--mode", "accept-edits"]
         cmd += ["--print", full_prompt]

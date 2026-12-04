@@ -205,11 +205,12 @@ def test_v9_theme_subpanel_hud_chat_onboarding_and_responsive_settings(qtbot, mo
         qtbot.wait(90)
         win.grab().save(str(OUT_DIR / "v9_chat_wide.png"))
 
-        # 2. MiniVoicePill HUD: click-through, topmost flag, zero border square, transcript + AI text
+        # 2. MiniVoicePill HUD: non-focus-stealing, topmost flag, double-clickable, transcript + AI text
         pill = win._mini_pill
         qtbot.addWidget(pill)
-        assert bool(pill.windowFlags() & Qt.WindowType.WindowTransparentForInput)
-        assert pill.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        assert bool(pill.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus)
+        assert bool(pill.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+        assert pill.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
 
         pill.set_state("listening")
         pill.push_level(0.78)

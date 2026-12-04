@@ -53,6 +53,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QStackedWidget,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -209,7 +210,35 @@ _THEME_OPTIONS = [
 ]
 
 
-def _load_terms_text() -> str:
+def _load_all_lang_choices() -> list[tuple[str, str]]:
+    for lang_dir in (BASE_DIR / "assets" / "lang", Path(__file__).resolve().parent / "assets" / "lang"):
+        if lang_dir.is_dir():
+            items: list[tuple[str, str]] = []
+            for fp in sorted(lang_dir.glob("*.json")):
+                try:
+                    data = json.loads(fp.read_text(encoding="utf-8", errors="ignore"))
+                    code = str(data.get("code") or fp.stem)
+                    native = str(data.get("native_name") or code.upper())
+                    items.append((code, f"{native} ({code})"))
+                except Exception:
+                    continue
+            if items:
+                items.sort(key=lambda x: (0 if x[0] == "fr" else (1 if x[0] == "en" else 2), x[1]))
+                return items
+    return list(_LANG_CHOICES)
+
+
+def _load_terms_text(lang: str = "fr") -> str:
+    for tp in (BASE_DIR / "assets" / "terms_i18n.json", Path(__file__).resolve().parent / "assets" / "terms_i18n.json"):
+        if tp.exists():
+            try:
+                data = json.loads(tp.read_text(encoding="utf-8", errors="ignore"))
+                if lang in data:
+                    return str(data[lang])
+                if "en" in data:
+                    return str(data["en"])
+            except Exception:
+                pass
     for candidate in (
         BASE_DIR / "CONDITIONS_UTILISATION_RGPD.md",
         Path(__file__).resolve().parents[1] / ".documentation" / "CONDITIONS_UTILISATION_RGPD.md",
@@ -217,7 +246,7 @@ def _load_terms_text() -> str:
         if candidate.exists():
             return candidate.read_text(encoding="utf-8", errors="replace")
     return (
-        "Aizgere v2.1.0 — Pinou007 (contact@pinou007.fr)\n"
+        f"Aizgere v{APP_VERSION} — Pinou007 (contact@pinou007.fr)\n"
         "Open Source, zero data collection (GDPR). Commercial monetization prohibited without permission."
     )
 
@@ -620,7 +649,7 @@ class InstallerWindow(QWidget):
         self._online_url = ""
         self._online_ver = ""
         self._installed_exe = ""
-        self.setFixedSize(680, 540)
+        self.setFixedSize(740, 590)
 
         icon_p = BASE_DIR / "assets" / "icon.ico"
         if not icon_p.exists():
@@ -630,23 +659,29 @@ class InstallerWindow(QWidget):
 
         self.setStyleSheet(
             """
-            QWidget { background-color: #121214; color: #FAFAFA; font-family: "Segoe UI", sans-serif; font-size: 13px; }
-            QFrame#card { background-color: #1C1C20; border: 1px solid #2E2E34; border-radius: 8px; }
-            QPlainTextEdit, QLineEdit, QComboBox { background-color: #1C1C20; color: #FAFAFA; border: 1px solid #2E2E34; border-radius: 6px; padding: 7px 10px; }
-            QCheckBox, QRadioButton { spacing: 8px; color: #FAFAFA; background: transparent; }
-            QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #A1A1AA; background-color: #1C1C20; }
+            QWidget { background-color: #0F0F12; color: #FAFAFA; font-family: "Segoe UI", sans-serif; font-size: 13px; }
+            QFrame#card { background-color: #18181D; border: 1px solid #2A2A34; border-radius: 12px; }
+            QTextBrowser, QPlainTextEdit, QLineEdit, QComboBox {
+                background-color: #141418; color: #FAFAFA; border: 1px solid #2C2C36; border-radius: 8px; padding: 8px 12px;
+            }
+            QScrollBar:vertical { background: #141418; width: 8px; border-radius: 4px; }
+            QScrollBar::handle:vertical { background: #363642; border-radius: 4px; min-height: 24px; }
+            QScrollBar::handle:vertical:hover { background: #F97316; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+            QCheckBox, QRadioButton { spacing: 9px; color: #FAFAFA; background: transparent; }
+            QCheckBox::indicator { width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid #A1A1AA; background-color: #18181D; }
             QCheckBox::indicator:hover { border-color: #F97316; }
             QCheckBox::indicator:checked { border: 1.5px solid #F97316; background-color: #F97316; }
-            QRadioButton::indicator { width: 16px; height: 16px; border-radius: 8px; border: 1.5px solid #A1A1AA; background-color: #1C1C20; }
+            QRadioButton::indicator { width: 17px; height: 17px; border-radius: 8px; border: 1.5px solid #A1A1AA; background-color: #18181D; }
             QRadioButton::indicator:hover { border-color: #F97316; }
             QRadioButton::indicator:checked { border: 4px solid #F97316; background-color: #FFFFFF; }
-            QPushButton { background-color: #26262B; color: #FAFAFA; border: 1px solid #36363E; border-radius: 6px; padding: 8px 16px; font-weight: 600; }
-            QPushButton:hover { border-color: #F97316; }
+            QPushButton { background-color: #222229; color: #FAFAFA; border: 1px solid #32323C; border-radius: 8px; padding: 9px 18px; font-weight: 600; }
+            QPushButton:hover { border-color: #F97316; background-color: #282830; }
             QPushButton#primary { background-color: #F97316; border-color: #F97316; color: #FFFFFF; font-size: 14px; }
             QPushButton#primary:hover { background-color: #EA580C; }
             QPushButton:disabled { opacity: 0.45; }
-            QProgressBar { background-color: #1C1C20; border: 1px solid #2E2E34; border-radius: 6px; height: 14px; text-align: center; }
-            QProgressBar::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F97316, stop:1 #FB923C); border-radius: 5px; }
+            QProgressBar { background-color: #18181D; border: 1px solid #2A2A34; border-radius: 7px; height: 14px; text-align: center; }
+            QProgressBar::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F97316, stop:1 #FB923C); border-radius: 6px; }
             """
         )
 
@@ -708,8 +743,8 @@ class InstallerWindow(QWidget):
         self.lbl_lang_hdr.setAlignment(Qt.AlignmentFlag.AlignCenter)
         l1.addWidget(self.lbl_lang_hdr)
         self.cmb_lang = QComboBox()
-        self.cmb_lang.setFixedWidth(300)
-        for code, lbl in _LANG_CHOICES:
+        self.cmb_lang.setFixedWidth(340)
+        for code, lbl in _load_all_lang_choices():
             self.cmb_lang.addItem(lbl, code)
         self.cmb_lang.currentIndexChanged.connect(self._on_lang_changed)
         l1.addWidget(self.cmb_lang, alignment=Qt.AlignmentFlag.AlignCenter)
@@ -783,9 +818,15 @@ class InstallerWindow(QWidget):
         self.lbl_extras.setStyleSheet("font-size:16px; font-weight:700;")
         l3.addWidget(self.lbl_extras)
 
-        terms = QPlainTextEdit(_load_terms_text())
-        terms.setReadOnly(True)
-        l3.addWidget(terms, 1)
+        self.terms_browser = QTextBrowser()
+        self.terms_browser.setOpenExternalLinks(True)
+        self.terms_browser.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+            | Qt.TextInteractionFlag.TextSelectableByKeyboard
+            | Qt.TextInteractionFlag.LinksAccessibleByMouse
+        )
+        self.terms_browser.setMarkdown(_load_terms_text(self._lang))
+        l3.addWidget(self.terms_browser, 1)
 
         self.chk_accept = QCheckBox()
         self.chk_accept.toggled.connect(lambda v: self.btn_go_install.setEnabled(v))
@@ -828,6 +869,8 @@ class InstallerWindow(QWidget):
 
     def _on_lang_changed(self) -> None:
         self._lang = self.cmb_lang.currentData() or "en"
+        if hasattr(self, "terms_browser"):
+            self.terms_browser.setMarkdown(_load_terms_text(self._lang))
         self._retranslate()
 
     def _retranslate(self) -> None:
