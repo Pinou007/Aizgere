@@ -1942,12 +1942,19 @@ class QuotaRingWidget(QWidget):
         painter.setPen(track_pen)
         painter.drawEllipse(rect)
 
-        if self._pct_5h >= 50:
-            ring_color = QColor(p["accent"])
-        elif self._pct_5h >= 20:
-            ring_color = QColor(p["warning"])
+        if self._pct_5h <= 5:
+            painter.end()
+            return
+
+        if self._pct_5h > 50:
+            ring_color = QColor(p["text_muted"])
         else:
-            ring_color = QColor(p["danger"])
+            # Smooth orange (#F97316) -> red (#EF4444) interpolation from 50% down to 5%
+            t_ratio = max(0.0, min(1.0, (50 - self._pct_5h) / 45.0))
+            r = int(0xF9 + (0xEF - 0xF9) * t_ratio)
+            g = int(0x73 + (0x44 - 0x73) * t_ratio)
+            b = int(0x16 + (0x44 - 0x16) * t_ratio)
+            ring_color = QColor(r, g, b)
 
         prog_pen = QPen(ring_color, 2.6)
         prog_pen.setCapStyle(Qt.PenCapStyle.RoundCap)

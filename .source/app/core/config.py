@@ -155,7 +155,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "auto_switch_on_credit_exhaustion": True,
         "streaming": True,
         "timeout_seconds": 60,
-        "antigravity_model": "gemini-3.8-flash-low",
+        "antigravity_model": "gemini-4-hydrogen-low",
         "antigravity_effort": "low",
         "claude_model": "claude-haiku-4-5",
         "claude_effort": "low",
@@ -263,6 +263,9 @@ class Config:
                     or cur_pp.strip().startswith("Tu es Aizgere, assistant vocal bureau rapide.")
                 ):
                     self._data["prompt"]["pre_prompt"] = DEFAULT_PRE_PROMPT
+                cur_agy_m = str(self._data.get("backend", {}).get("antigravity_model", ""))
+                if cur_agy_m.startswith("gemini-3.8-"):
+                    self._data["backend"]["antigravity_model"] = "gemini-4-hydrogen-low"
             except Exception:
                 # Silently recreate defaults on corrupt config
                 self._data = copy.deepcopy(DEFAULT_CONFIG)

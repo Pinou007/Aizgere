@@ -865,10 +865,57 @@ class VoicePopup(QMainWindow):
 
     def _show_error_dialog(self, message: str) -> None:
         conversation_logger.log_event("ERROR", "Error dialog shown", message, level="ERROR")
+        if "invalid model" in message.lower() or "not recognized as a known model" in message.lower():
+            self._populate_quick_selectors()
         if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
             self.show_toast("Une erreur est survenue", message)
             return
-        QMessageBox.critical(self, "Une erreur est survenue", message)
+        from PyQt6.QtWidgets import QDialog
+        p = get_palette()
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Une erreur est survenue")
+        dlg.setWindowFlags(dlg.windowFlags() | Qt.WindowType.FramelessWindowHint)
+        dlg.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        dlg.setMinimumWidth(420)
+        dlg.setMaximumWidth(560)
+
+        outer = QVBoxLayout(dlg)
+        outer.setContentsMargins(0, 0, 0, 0)
+        card = QFrame()
+        card.setStyleSheet(
+            f"QFrame {{ background-color: {p['surface']}; border: 1px solid {p['border']}; border-radius: 12px; }}"
+        )
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(20, 18, 20, 16)
+        cl.setSpacing(12)
+
+        hdr = QHBoxLayout()
+        hdr.setSpacing(10)
+        ic = QLabel()
+        ic.setPixmap(svg_icon("shield", p["danger"], 20).pixmap(20, 20))
+        ic.setStyleSheet("background: transparent; border: none;")
+        hdr.addWidget(ic)
+        title_lbl = QLabel("<b>Une erreur est survenue</b>")
+        title_lbl.setStyleSheet(f"color: {p['text']}; font-size: 14px; background: transparent; border: none;")
+        hdr.addWidget(title_lbl, 1)
+        cl.addLayout(hdr)
+
+        body = QLabel(message)
+        body.setWordWrap(True)
+        body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        body.setStyleSheet(f"color: {p['text_muted']}; font-size: 12px; line-height: 1.45; background: transparent; border: none;")
+        cl.addWidget(body)
+
+        brow = QHBoxLayout()
+        brow.addStretch()
+        btn_ok = QPushButton("OK")
+        btn_ok.setObjectName("primary")
+        btn_ok.setMinimumWidth(88)
+        btn_ok.clicked.connect(dlg.accept)
+        brow.addWidget(btn_ok)
+        cl.addLayout(brow)
+        outer.addWidget(card)
+        dlg.exec()
 
     def refresh_ui(self) -> None:
         p = get_palette()

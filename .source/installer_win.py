@@ -389,7 +389,7 @@ def _write_initial_config(dest_dir: Path, lang: str, theme: str, startup: bool, 
     gen["theme"] = theme
     gen["launch_at_startup"] = bool(startup)
     gen["open_dyslexic"] = bool(dyslexic)
-    gen.setdefault("first_run_completed", False)  # Always keep Onboarding active on first launch!
+    gen["first_run_completed"] = False  # Always show Onboarding on fresh install!
     with open(cfg_file, "wb") as fh:
         tomli_w.dump(data, fh)
 
@@ -723,7 +723,9 @@ class _MaintWorker(QThread):
             self.progress.emit(75, "Nettoyage des fichiers du programme...")
             delete_data = self.mode in ("uninst_data", "uninst_all")
             if self.install_dir.exists():
-                for item in list(self.install_dir.iterdir()):
+                items = list(self.install_dir.iterdir())
+                total_it = max(1, len(items))
+                for idx, item in enumerate(items, 1):
                     if item.name == "AizgereData" and not delete_data:
                         continue
                     if item.name == "Aizgere-Uninstall.exe":
@@ -735,6 +737,8 @@ class _MaintWorker(QThread):
                             item.unlink(missing_ok=True)
                     except Exception:
                         pass
+                    time.sleep(0.06)  # Deliberate gentle uninstall pace
+                    self.progress.emit(75 + int(22 * idx / total_it), f"Suppression ({idx}/{total_it})...")
                 # Schedule deferred removal of Aizgere-Uninstall.exe itself after exit
                 self_exe = self.install_dir / "Aizgere-Uninstall.exe"
                 if self_exe.exists():
@@ -762,8 +766,9 @@ class InstallerWindow(QWidget):
         icon_p = BASE_DIR / "assets" / "icon.ico"
         if not icon_p.exists():
             icon_p = Path(__file__).resolve().parent / "assets" / "icon.ico"
-        if icon_p.exists():
-            self.setWindowIcon(QIcon(str(icon_p)))
+        self._icon_path = icon_p if icon_p.exists() else None
+        if self._icon_path:
+            self.setWindowIcon(QIcon(str(self._icon_path)))
 
         self.setStyleSheet(
             """
@@ -806,6 +811,21 @@ class InstallerWindow(QWidget):
             self._gh_checker = _GitHubReleaseChecker()
             self._gh_checker.checked.connect(self._on_gh_checked)
             self._gh_checker.start()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._icon_path and sys.platform == "win32":
+            try:
+                import ctypes
+                hwnd = int(self.winId())
+                h_big = ctypes.windll.user32.LoadImageW(0, str(self._icon_path), 1, 32, 32, 0x0010)
+                h_sm = ctypes.windll.user32.LoadImageW(0, str(self._icon_path), 1, 16, 16, 0x0010)
+                if h_big:
+                    ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 1, h_big)
+                if h_sm:
+                    ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 0, h_sm)
+            except Exception:
+                pass
 
     def _tr(self, key: str, **kw) -> str:
         d = _I18N.get(self._lang, _I18N["en"])
@@ -1272,15 +1292,14 @@ def _detect_existing_install() -> bool:
         try:
             with winreg.OpenKey(root_hive, UNINSTALL_REG_KEY) as k:
                 loc, _ = winreg.QueryValueEx(k, "InstallLocation")
-                if loc and (Path(loc) / f"{APP_NAME}.exe").exists():
+                if loc and (Path(loc) / f"{APP_NAME}.exe").is_file():
                     return True
         except Exception:
             pass
     for p in (
         Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / APP_NAME / f"{APP_NAME}.exe",
-        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / APP_NAME / f"{APP_NAME}.exe",
     ):
-        if p.exists():
+        if p.is_file():
             return True
     return False
 
@@ -1289,7 +1308,19 @@ if __name__ == "__main__":
     if "--silent" in sys.argv:
         sys.exit(_run_silent_install(sys.argv[1:]))
 
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Pinou007.Aizgere.Setup.2.2")
+        except Exception:
+            pass
+
     app = QApplication(sys.argv)
+    ico_app = BASE_DIR / "assets" / "icon.ico"
+    if not ico_app.exists():
+        ico_app = Path(__file__).resolve().parent / "assets" / "icon.ico"
+    if ico_app.exists():
+        app.setWindowIcon(QIcon(str(ico_app)))
     exe_name = Path(sys.argv[0]).name.lower()
     maint = ""
     if "--uninstall" in sys.argv or "uninstall" in exe_name:

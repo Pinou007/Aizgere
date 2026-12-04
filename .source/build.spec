@@ -89,6 +89,7 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=str(ASSETS / 'icon.ico') if (ASSETS / 'icon.ico').exists() else (str(ASSETS / 'icon_taskbar.ico') if (ASSETS / 'icon_taskbar.ico').exists() else None),
+    version=str(SRC / 'version_info.txt'),
 )
 
 coll = COLLECT(

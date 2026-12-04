@@ -158,10 +158,18 @@ class OnboardingView(QWidget):
         sc.setWidgetResizable(True)
         sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         sc.viewport().setStyleSheet("background: transparent;")
+        outer = QWidget()
+        outer.setStyleSheet("background: transparent;")
+        oh = QHBoxLayout(outer)
+        oh.setContentsMargins(16, 12, 16, 12)
+        oh.addStretch(1)
+
         w = QWidget()
         w.setStyleSheet("background: transparent;")
+        w.setMaximumWidth(600)
+        w.setMinimumWidth(360)
         l = QVBoxLayout(w)
-        l.setAlignment(Qt.AlignmentFlag.AlignTop)
+        l.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         l.setSpacing(10)
 
         self._lbl_ai_title = QLabel(t("onboarding.step_ai"))
@@ -181,7 +189,9 @@ class OnboardingView(QWidget):
             card.error_occurred.connect(lambda msg: QMessageBox.critical(self, "Une erreur est survenue", msg))
             l.addWidget(card)
 
-        sc.setWidget(w)
+        oh.addWidget(w, 4)
+        oh.addStretch(1)
+        sc.setWidget(outer)
         return sc
 
     def _build_step3(self) -> QWidget:
@@ -388,19 +398,21 @@ class OnboardingView(QWidget):
                 if res != QMessageBox.StandardButton.Yes:
                     return
         if idx < 2:
-            self._stack.setCurrentIndexAnimated(idx + 1)
-            self._update_nav_buttons()
+            target = idx + 1
+            self._stack.setCurrentIndexAnimated(target)
+            self._update_nav_buttons(target)
         else:
             self._finish()
 
     def _go_back(self) -> None:
         idx = self._stack.currentIndex()
         if idx > 0:
-            self._stack.setCurrentIndexAnimated(idx - 1)
-            self._update_nav_buttons()
+            target = idx - 1
+            self._stack.setCurrentIndexAnimated(target)
+            self._update_nav_buttons(target)
 
-    def _update_nav_buttons(self) -> None:
-        idx = self._stack.currentIndex()
+    def _update_nav_buttons(self, force_idx: int | None = None) -> None:
+        idx = self._stack.currentIndex() if force_idx is None else force_idx
         self._btn_back.setVisible(idx > 0)
         self._btn_next.setText(t("onboarding.finish") if idx == 2 else t("onboarding.next"))
 

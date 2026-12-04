@@ -127,6 +127,7 @@ class SettingsView(QWidget):
     onboarding_requested = pyqtSignal()
     _sig_update_checked = pyqtSignal(object)
     _sig_tts_err = pyqtSignal(str)
+    _sig_online_terms_loaded = pyqtSignal(bool, str)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -156,6 +157,7 @@ class SettingsView(QWidget):
 
         self._sig_update_checked.connect(self._handle_update_check_result)
         self._sig_tts_err.connect(lambda msg: self._show_error_popup(f"Erreur synthèse vocale : {msg}"))
+        self._sig_online_terms_loaded.connect(self._on_online_terms_loaded)
 
         self._build_ui()
         self.load_values()
@@ -1153,25 +1155,63 @@ class SettingsView(QWidget):
         hdr.setObjectName("section_title")
         layout.addWidget(hdr)
 
-        conv_box = QGroupBox(t("main.history_tooltip"))
-        conv_l = QGridLayout(conv_box)
-        conv_l.setSpacing(8)
+        act_row = QHBoxLayout()
+        act_row.setSpacing(8)
         self._cmb_conv_history = QComboBox()
-        self._cmb_conv_history.setMinimumWidth(160)
-        conv_l.addWidget(self._cmb_conv_history, 0, 0, 1, 2)
+        self._cmb_conv_history.setMinimumWidth(140)
+        act_row.addWidget(self._cmb_conv_history, 1)
 
-        btn_del_conv = QPushButton(t("log.delete_conv"))
-        btn_del_conv.setIcon(svg_icon("trash", p["text"], 14))
-        btn_del_conv.clicked.connect(self._on_delete_selected_conv)
-        conv_l.addWidget(btn_del_conv, 1, 0)
+        btn_export = QPushButton("Tout exporter")
+        btn_export.setIcon(svg_icon("download", p["text"], 14))
+        btn_export.clicked.connect(self._on_export_all_convs)
+        act_row.addWidget(btn_export)
 
         btn_del_all = QPushButton(t("log.delete_all_convs"))
         btn_del_all.setIcon(svg_icon("trash", p["danger"], 14))
         btn_del_all.clicked.connect(self._on_delete_all_convs)
-        conv_l.addWidget(btn_del_all, 1, 1)
-        layout.addWidget(conv_box)
-        layout.addStretch()
+        act_row.addWidget(btn_del_all)
+        layout.addLayout(act_row)
+
+        sc = QScrollArea()
+        sc.setWidgetResizable(True)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._hist_list_wrap = QWidget()
+        self._hist_list_wrap.setStyleSheet("background: transparent;")
+        self._hist_list_l = QVBoxLayout(self._hist_list_wrap)
+        self._hist_list_l.setContentsMargins(0, 0, 4, 0)
+        self._hist_list_l.setSpacing(6)
+        self._hist_list_l.addStretch()
+        sc.setWidget(self._hist_list_wrap)
+        layout.addWidget(sc, 1)
         return w
+
+    def _on_export_all_convs(self) -> None:
+        import json
+        convs = conversation_logger.list_conversations(limit=500)
+        if not convs:
+            QMessageBox.information(self, t("log.conversations_title"), t("main.history_empty"))
+            return
+        out_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exporter toutes les conversations",
+            str(Path.home() / "Aizgere_conversations.json"),
+            "JSON (*.json);;Markdown (*.md)",
+        )
+        if not out_path:
+            return
+        full_items = [conversation_logger.load_conversation(c["id"]) for c in convs]
+        full_items = [x for x in full_items if x]
+        if out_path.lower().endswith(".md"):
+            lines = ["# Aizgere — Historique des conversations\n"]
+            for it in full_items:
+                lines.append(f"\n## {it.get('title', it.get('id'))}\n")
+                for m in it.get("messages", []):
+                    lines.append(f"**{m.get('role', 'user')}:** {m.get('text', '')}\n")
+            Path(out_path).write_text("\n".join(lines), encoding="utf-8")
+        else:
+            Path(out_path).write_text(json.dumps(full_items, ensure_ascii=False, indent=2), encoding="utf-8")
+        conversation_logger.log_event("HISTORY", "Exported all conversations", out_path)
+        QMessageBox.information(self, t("app.name"), f"Export réussi : {out_path}")
 
     # ------------------------------------------------------------------
     # Page 7: Log (Derniers logs, logs par date & lecteur coloré)
@@ -1189,27 +1229,31 @@ class SettingsView(QWidget):
         self._chk_log_enabled.toggled.connect(lambda v: self._auto_save("logging", "enabled", v))
         layout.addWidget(self._chk_log_enabled)
 
-        btn_row = QGridLayout()
-        btn_row.setSpacing(8)
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(6)
         self._cmb_log_file = QComboBox()
         self._cmb_log_file.setMinimumWidth(140)
         self._cmb_log_file.currentIndexChanged.connect(self._refresh_logs_view)
-        btn_row.addWidget(self._cmb_log_file, 0, 0, 1, 3)
+        btn_row.addWidget(self._cmb_log_file, 1)
 
-        btn_open = QPushButton(t("log.open_folder"))
+        btn_open = QPushButton()
+        btn_open.setFixedSize(34, 32)
+        btn_open.setToolTip(t("log.open_folder"))
         btn_open.setIcon(svg_icon("folder-open", p["text"], 15))
         btn_open.clicked.connect(self._open_logs_folder)
-        btn_row.addWidget(btn_open, 1, 0)
+        btn_row.addWidget(btn_open)
 
-        btn_ref = QPushButton("Actualiser")
+        btn_ref = QPushButton()
+        btn_ref.setFixedSize(34, 32)
+        btn_ref.setToolTip("Actualiser")
         btn_ref.setIcon(svg_icon("refresh", p["text"], 15))
         btn_ref.clicked.connect(lambda: (self._populate_log_files(), self._refresh_logs_view()))
-        btn_row.addWidget(btn_ref, 1, 1)
+        btn_row.addWidget(btn_ref)
 
         self._btn_report_bug = QPushButton(t("log.report_bug"))
         self._btn_report_bug.setIcon(svg_icon("shield", p["text_muted"], 15))
         self._btn_report_bug.clicked.connect(self._open_bug_report)
-        btn_row.addWidget(self._btn_report_bug, 1, 2)
+        btn_row.addWidget(self._btn_report_bug)
         layout.addLayout(btn_row)
 
         layout.addWidget(QLabel(t("log.recent")))
@@ -1223,13 +1267,44 @@ class SettingsView(QWidget):
     def _populate_conv_history(self) -> None:
         if not hasattr(self, "_cmb_conv_history"):
             return
+        p = get_palette()
         self._cmb_conv_history.clear()
         convs = conversation_logger.list_conversations(limit=100)
+        if hasattr(self, "_hist_list_l"):
+            while self._hist_list_l.count():
+                it = self._hist_list_l.takeAt(0)
+                if it and it.widget():
+                    it.widget().deleteLater()
         if not convs:
             self._cmb_conv_history.addItem(t("main.history_empty"), "")
+            if hasattr(self, "_hist_list_l"):
+                lbl = QLabel(t("main.history_empty"))
+                lbl.setObjectName("muted")
+                lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                self._hist_list_l.addWidget(lbl)
+                self._hist_list_l.addStretch()
             return
         for item in convs:
             self._cmb_conv_history.addItem(f"{item['title']} ({item['count']})", item["id"])
+            if hasattr(self, "_hist_list_l"):
+                card = QFrame()
+                card.setObjectName("card")
+                cl = QHBoxLayout(card)
+                cl.setContentsMargins(10, 8, 10, 8)
+                cl.setSpacing(8)
+                lbl = QLabel(f"<b>{item['title']}</b> <span style='color:{p['text_muted']};font-size:11px;'>({item['count']} msg)</span>")
+                lbl.setWordWrap(True)
+                cl.addWidget(lbl, 1)
+                bdel = QPushButton()
+                bdel.setObjectName("ghost_icon")
+                bdel.setFixedSize(26, 26)
+                bdel.setToolTip(t("log.delete_conv"))
+                bdel.setIcon(svg_icon("trash", p["danger"], 14))
+                bdel.clicked.connect(lambda _=False, cid=item["id"]: (conversation_logger.delete_conversation(cid), self._populate_conv_history()))
+                cl.addWidget(bdel)
+                self._hist_list_l.addWidget(card)
+        if hasattr(self, "_hist_list_l"):
+            self._hist_list_l.addStretch()
 
     def _on_delete_selected_conv(self) -> None:
         cid = self._cmb_conv_history.currentData() or ""
@@ -1378,23 +1453,67 @@ class SettingsView(QWidget):
 
         online_tab = QWidget()
         ot_l = QVBoxLayout(online_tab)
-        ot_l.setContentsMargins(12, 12, 12, 12)
-        ot_l.setSpacing(10)
-        online_info = QTextBrowser()
-        online_info.setOpenExternalLinks(True)
-        online_info.setMarkdown(
-            "### Conditions officielles en ligne (GitHub)\n\n"
-            "Consultez la version la plus récente du document juridique et RGPD directement sur le dépôt GitHub d'Aizgere :\n\n"
-            "- [CONDITIONS_UTILISATION_RGPD.md sur GitHub](https://github.com/Pinou007/Aizgere/blob/main/.documentation/CONDITIONS_UTILISATION_RGPD.md)\n"
-            "- Contact juridique & autorisations commerciales : `contact@pinou007.fr`"
-        )
-        online_info.setMinimumHeight(200)
-        ot_l.addWidget(online_info)
+        ot_l.setContentsMargins(10, 10, 10, 10)
+        ot_l.setSpacing(8)
+        self._online_terms_view = QTextBrowser()
+        self._online_terms_view.setOpenExternalLinks(True)
+        self._online_terms_view.setMarkdown("Chargement des conditions depuis GitHub...")
+        ot_l.addWidget(self._online_terms_view, 1)
+
+        ot_btns = QHBoxLayout()
+        btn_fetch_gh = QPushButton("Actualiser depuis GitHub")
+        btn_fetch_gh.setIcon(svg_icon("refresh", p["text"], 14))
+        btn_fetch_gh.clicked.connect(self._fetch_online_terms_async)
+        ot_btns.addWidget(btn_fetch_gh)
         btn_open_doc = QPushButton(t("terms.open_full_doc"))
-        btn_open_doc.setIcon(svg_icon("globe", p["text"], 15))
+        btn_open_doc.setIcon(svg_icon("globe", p["text"], 14))
         btn_open_doc.clicked.connect(lambda: webbrowser.open("https://github.com/Pinou007/Aizgere/blob/main/.documentation/CONDITIONS_UTILISATION_RGPD.md"))
-        ot_l.addWidget(btn_open_doc, alignment=Qt.AlignmentFlag.AlignLeft)
+        ot_btns.addWidget(btn_open_doc)
+        ot_btns.addStretch()
+        ot_l.addLayout(ot_btns)
         tabs.addTab(online_tab, "GitHub en ligne")
+
+        # Antigravity Terms Tab
+        agy_tab = QWidget()
+        ag_l = QVBoxLayout(agy_tab)
+        ag_l.setContentsMargins(10, 10, 10, 10)
+        ag_view = QTextBrowser()
+        ag_view.setOpenExternalLinks(True)
+        ag_view.setMarkdown(
+            "# Google Antigravity CLI — Conditions d'utilisation\n\n"
+            "L'utilisation du moteur **Google Antigravity (`agy`)** via Aizgere est régie par les conditions de service Google, "
+            "les politiques d'usage acceptable et les limites de quota propres à votre compte Google.\n\n"
+            "- [Accéder au site officiel Google Antigravity](https://antigravity.google.com)\n"
+            "- [Conditions d'utilisation Google](https://policies.google.com/terms)"
+        )
+        ag_l.addWidget(ag_view, 1)
+        btn_ag = QPushButton("Ouvrir les conditions Antigravity")
+        btn_ag.setIcon(svg_icon("globe", p["text"], 14))
+        btn_ag.clicked.connect(lambda: webbrowser.open("https://antigravity.google.com"))
+        ag_l.addWidget(btn_ag, alignment=Qt.AlignmentFlag.AlignLeft)
+        tabs.addTab(agy_tab, "Antigravity")
+
+        # Claude (Anthropic) Terms Tab
+        cl_tab = QWidget()
+        cl_l = QVBoxLayout(cl_tab)
+        cl_l.setContentsMargins(10, 10, 10, 10)
+        cl_view = QTextBrowser()
+        cl_view.setOpenExternalLinks(True)
+        cl_view.setMarkdown(
+            "# Anthropic Claude Code — Conditions d'utilisation\n\n"
+            "L'utilisation du moteur **Claude Code (`claude`)** via Aizgere est régie par les Consumer Terms / Commercial Terms "
+            "et l'Acceptable Use Policy d'Anthropic.\n\n"
+            "- [Conditions d'utilisation Anthropic](https://www.anthropic.com/legal/consumer-terms)\n"
+            "- [Politique de confidentialité Anthropic](https://www.anthropic.com/legal/privacy)"
+        )
+        cl_l.addWidget(cl_view, 1)
+        btn_cl = QPushButton("Ouvrir les conditions Claude (Anthropic)")
+        btn_cl.setIcon(svg_icon("globe", p["text"], 14))
+        btn_cl.clicked.connect(lambda: webbrowser.open("https://www.anthropic.com/legal/consumer-terms"))
+        cl_l.addWidget(btn_cl, alignment=Qt.AlignmentFlag.AlignLeft)
+        tabs.addTab(cl_tab, "Claude (Anthropic)")
+
+        self._fetch_online_terms_async()
 
         ca_l.addWidget(tabs, 1)
         layout.addWidget(card_aiz, 1)
@@ -1420,6 +1539,35 @@ class SettingsView(QWidget):
         c3_l.addWidget(lbl_3p)
         layout.addWidget(card_3p)
         return w
+
+    def _fetch_online_terms_async(self) -> None:
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return
+        url = "https://raw.githubusercontent.com/Pinou007/Aizgere/main/.documentation/CONDITIONS_UTILISATION_RGPD.md"
+
+        def _bg() -> None:
+            import urllib.request
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "Aizgere-App"})
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    txt = resp.read().decode("utf-8", errors="replace")
+                self._sig_online_terms_loaded.emit(True, txt)
+            except Exception as e:
+                self._sig_online_terms_loaded.emit(False, str(e))
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _on_online_terms_loaded(self, ok: bool, content: str) -> None:
+        if not hasattr(self, "_online_terms_view"):
+            return
+        if ok and content.strip():
+            self._online_terms_view.setMarkdown(content)
+        else:
+            self._online_terms_view.setMarkdown(
+                "### Impossible de se connecter à la page GitHub\n\n"
+                "Le dépôt est actuellement privé ou votre connexion est indisponible.\n\n"
+                "- [Accéder à la page sur GitHub](https://github.com/Pinou007/Aizgere/blob/main/.documentation/CONDITIONS_UTILISATION_RGPD.md)"
+            )
 
     def _load_localized_terms(self) -> str:
         import json
@@ -1482,6 +1630,20 @@ class SettingsView(QWidget):
                 self._credits_sub.setStyleSheet(f"color: {get_palette()['accent']}; font-weight: 600;")
 
         logo_btn.clicked.connect(_on_logo_egg)
+
+        if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            from PyQt6.QtCore import QPropertyAnimation as _QPA, QEasingCurve as _QEC
+            from PyQt6.QtWidgets import QGraphicsOpacityEffect as _GOE
+            eff = _GOE(logo_btn)
+            logo_btn.setGraphicsEffect(eff)
+            pulse = _QPA(eff, b"opacity", self)
+            pulse.setDuration(2200)
+            pulse.setStartValue(0.72)
+            pulse.setEndValue(1.0)
+            pulse.setEasingCurve(_QEC.Type.InOutSine)
+            pulse.setLoopCount(-1)
+            self._credits_pulse = pulse
+            pulse.start()
 
         btn_sup = QPushButton(t("footer.support"))
         btn_sup.setObjectName("primary")

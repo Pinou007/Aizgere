@@ -8,97 +8,128 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="container">
-    <header>
-      <a class="brand" href="index.html">
-        <img src="assets/icon.png" alt="Aizgere" />
-        <span>Aizgere</span>
-      </a>
-      <nav>
-        <a href="index.html" class="active" data-i18n="nav_home">Home</a>
-        <a href="download.html" data-i18n="nav_dl">Download</a>
-        <a href="docs.html" data-i18n="nav_docs">Documentation</a>
-        <a href="privacy.html" data-i18n="nav_privacy">Privacy &amp; GDPR</a>
-        <a href="download.html" class="nav-cta" data-i18n="nav_get">Get Aizgere</a>
-      </nav>
-    </header>
+  <div class="mobile-banner">Desktop application — available for Windows, Linux, and macOS computers.</div>
+  <div class="page-wrap">
+    <div class="container">
+      <header>
+        <a class="brand" href="index.html">
+          <img src="assets/icon.png" alt="Aizgere" />
+          <span>Aizgere</span>
+        </a>
+        <nav>
+          <a href="index.html" class="active" data-i18n="nav_home">Home</a>
+          <a href="docs.html" data-i18n="nav_docs">Docs</a>
+          <a href="download.html" class="nav-dl" data-i18n="nav_dl">Download</a>
+        </nav>
+      </header>
 
-    <section class="hero-split">
-      <div>
-        <img class="hero-logo" src="assets/icon.png" alt="Aizgere Logo" />
-        <div class="badge" data-i18n="badge">v2.2.0 • 100% Local • Zero Telemetry</div>
-        <h1 data-i18n="hero_title">Aizgere</h1>
-        <p class="lead" data-i18n="hero_sub">Speak or type naturally. Aizgere turns your voice into real desktop actions via Google Antigravity and Claude Code, inside a clean transparent window.</p>
-        <div class="cta-row">
-          <a class="btn btn-primary" href="download.html" data-i18n="btn_start_dl">Start Downloading</a>
-          <a class="btn" href="docs.html" data-i18n="btn_read_docs">Read Documentation</a>
+      <section class="hero-split">
+        <div>
+          <img class="hero-logo" src="assets/icon.png" alt="Aizgere Logo" />
+          <h1 data-i18n="hero_title">Aizgere</h1>
+          <p class="lead" data-i18n="hero_sub">Speak or type naturally. Aizgere connects locally to Google Antigravity and Claude Code to execute real desktop actions with zero telemetry.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="download.html" data-i18n="btn_start_dl">Start Downloading</a>
+            <a class="btn" href="docs.html" data-i18n="btn_read_docs">Documentation</a>
+          </div>
         </div>
-      </div>
-      <div class="hero-visual">
-        <div class="tilt-frame">
-          <img src="assets/preview_chat_dark.png" alt="Aizgere Desktop Chat" />
+        <div class="hero-visual">
+          <div class="tilt-frame">
+            <img src="assets/preview_chat_dark.png" data-dark-src="assets/preview_chat_dark.png" data-light-src="assets/preview_chat_light.png" alt="Aizgere Chat Interface" />
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="section">
-      <h2 class="section-title" data-i18n="adv_title">Three core advantages</h2>
-      <p class="section-sub" data-i18n="adv_sub">Designed to stay out of your way and execute tasks fast.</p>
-      <div class="grid-3">
-        <div class="card">
-          <div class="card-icon">🎙️</div>
-          <h3 data-i18n="f1_t">Zero-Clip Voice Capture</h3>
-          <p data-i18n="f1_d">A 0.42s pre-speech ring buffer and vectorized noise reduction keep every syllable crisp across Google Speech, Whisper, and Windows SAPI.</p>
+      <section class="section">
+        <h2 class="section-title" data-i18n="adv_title">Three core advantages</h2>
+        <p class="section-sub" data-i18n="adv_sub">Simple, fast, and built to stay out of your way.</p>
+        <div class="grid-3">
+          <div class="card">
+            <div class="picto-box">
+              <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+            </div>
+            <h3 data-i18n="f1_t">Crisp Voice Capture</h3>
+            <p data-i18n="f1_d">Pre-roll speech buffering and noise filtering keep every word clear across Google Speech, Whisper, and Windows SAPI.</p>
+          </div>
+          <div class="card">
+            <div class="picto-box">
+              <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg>
+            </div>
+            <h3 data-i18n="f2_t">Real OS Control</h3>
+            <p data-i18n="f2_d">Runs real commands, opens apps, and manages per-conversation Session folders via Antigravity CLI and Claude Code.</p>
+          </div>
+          <div class="card">
+            <div class="picto-box">
+              <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3 data-i18n="f4_t">100% Local &amp; Private</h3>
+            <p data-i18n="f4_d">All settings, logs, and conversations stay in AizgereData/ on your PC. Zero telemetry and zero cloud tracking.</p>
+          </div>
         </div>
-        <div class="card">
-          <div class="card-icon">⚡</div>
-          <h3 data-i18n="f2_t">Real OS Execution</h3>
-          <p data-i18n="f2_d">Connected directly to Google Antigravity CLI and Anthropic Claude Code with full workspace tools, per-session folders, and live quota ring.</p>
-        </div>
-        <div class="card">
-          <div class="card-icon">🛡️</div>
-          <h3 data-i18n="f4_t">100% Local &amp; Portable</h3>
-          <p data-i18n="f4_d">Every setting, conversation, and log stays on your PC in AizgereData/. Zero analytics, zero cloud tracking, GDPR-compliant by design.</p>
-        </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="section">
-      <h2 class="section-title" data-i18n="ways_title">Built for every workflow</h2>
-      <p class="section-sub" data-i18n="ways_sub">Switch effortlessly between silent HUD mode, full chat, and deep customization.</p>
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-icon">🫧</div>
-          <h3 data-i18n="w1_t">Floating MiniVoice HUD (²+F2)</h3>
-          <p data-i18n="w1_d">Talk from anywhere without opening the main window. See live speech waveforms and quick answers, or double-click the pill to jump into chat.</p>
+      <section class="section">
+        <h2 class="section-title" data-i18n="ways_title">More ways to work</h2>
+        <p class="section-sub" data-i18n="ways_sub">Use the full transparent chat window or the discreet floating voice pill.</p>
+        <div class="grid-2">
+          <div class="card">
+            <div class="picto-box">
+              <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </div>
+            <h3 data-i18n="w1_t">Headless Voice HUD (²+F2)</h3>
+            <p data-i18n="w1_d">Speak from any app with a floating waveform pill. Double-click the pill anytime to open the full chat window.</p>
+          </div>
+          <div class="card">
+            <div class="picto-box">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            </div>
+            <h3 data-i18n="w2_t">44 Languages &amp; 20 Themes</h3>
+            <p data-i18n="w2_d">Automatic OS language detection, System/Light/Dark swatches, Windows Acrylic, and OpenDyslexic support.</p>
+          </div>
         </div>
-        <div class="card">
-          <div class="card-icon">🎨</div>
-          <h3 data-i18n="w2_t">20 Themes, Acrylic &amp; 44 Languages</h3>
-          <p data-i18n="w2_d">Native Windows 11 Acrylic transparency, System/Light/Dark swatches, OpenDyslexic reading mode, and automatic OS language detection.</p>
-        </div>
-      </div>
-      <img class="shot-wide" src="assets/preview_appearance_hud.png" alt="Aizgere Settings and HUD" />
-    </section>
+        <img class="shot-wide" src="assets/preview_appearance_dark.png" data-dark-src="assets/preview_appearance_dark.png" data-light-src="assets/preview_appearance_light.png" alt="Aizgere Appearance Settings" />
+      </section>
 
-    <section class="bottom-cta">
-      <h2 data-i18n="cta_title">Ready to try Aizgere?</h2>
-      <p data-i18n="cta_sub">Pick your operating system and install in under a minute.</p>
-      <a class="btn btn-primary" href="download.html" data-i18n="btn_start_dl">Start Downloading →</a>
-    </section>
-
-    <footer>
-      <span data-i18n="footer">Made by Pinou007 • Open Source (Non-Commercial) • contact@pinou007.fr</span>
-      <div class="footer-controls">
-        <select id="theme-select" aria-label="Theme">
-          <option value="system">Theme: System</option>
-          <option value="light">Theme: Light</option>
-          <option value="dark">Theme: Dark</option>
-        </select>
-        <select id="lang-select" aria-label="Language"></select>
-      </div>
-    </footer>
+      <section class="bottom-cta">
+        <h2 data-i18n="cta_title">Start using Aizgere today</h2>
+        <p data-i18n="cta_sub">Choose Windows, Linux, or macOS on the download page.</p>
+        <a class="btn btn-primary" href="download.html" data-i18n="btn_start_dl">Start Downloading</a>
+      </section>
+    </div>
   </div>
+
+  <footer>
+    <div class="container footer-grid">
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="docs.html">Docs</a>
+        <a href="download.html">Download</a>
+        <a href="privacy.html">Privacy &amp; GDPR</a>
+        <a href="https://github.com/Pinou007/Aizgere/issues/new" target="_blank" rel="noopener">Report a Bug</a>
+        <a href="https://pinou007.fr" target="_blank" rel="noopener">pinou007.fr</a>
+      </div>
+      <div class="footer-socials">
+        <a href="https://github.com/Pinou007" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg></a>
+        <a href="https://www.youtube.com/@Pinou007off" target="_blank" rel="noopener" aria-label="YouTube"><svg viewBox="0 0 24 24"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.3 31.3 0 0 0 0 12a31.3 31.3 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.3 31.3 0 0 0 24 12a31.3 31.3 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg></a>
+        <a href="https://x.com/Pinou007hd" target="_blank" rel="noopener" aria-label="X"><svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+        <a href="https://www.instagram.com/pinou007/" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24"><path d="M7 2C4.24 2 2 4.24 2 7v10c0 2.76 2.24 5 5 5h10c2.76 0 5-2.24 5-5V7c0-2.76-2.24-5-5-5H7zm10 2a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h10zm-5 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm5.5-2.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg></a>
+      </div>
+      <div class="footer-controls">
+        <div class="ctrl-pill">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+          <select id="theme-select" aria-label="Theme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+        <div class="ctrl-pill">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <select id="lang-select" aria-label="Language"></select>
+        </div>
+      </div>
+    </div>
+  </footer>
   <script src="app.js"></script>
 </body>
 </html>

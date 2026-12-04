@@ -39,4 +39,5 @@ exe = EXE(
     console=False,
     uac_admin=True,
     icon=str(SRC / 'assets' / 'icon.ico'),
+    version=str(SRC / 'version_info.txt'),
 )

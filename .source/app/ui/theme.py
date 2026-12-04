@@ -1160,25 +1160,31 @@ def build_stylesheet() -> str:
     """
 
 
+_last_font_key: tuple[str, int] | None = None
+
+
 def apply_theme(app: Optional[QApplication] = None) -> None:
+    global _last_font_key
     target = app or QApplication.instance()
     if target is None:
         return
     load_bundled_fonts()
     is_dyslexic = bool(config.get("general", "open_dyslexic", default=False))
     pt = 9 if is_dyslexic else 10
-    font = QFont(get_app_font_family(), pt)
-    font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
-    target.setFont(font)
+    fam = get_app_font_family()
+    font_key = (fam, pt)
+    if font_key != _last_font_key:
+        _last_font_key = font_key
+        font = QFont(fam, pt)
+        font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
+        target.setFont(font)
+        for w in target.topLevelWidgets():
+            if w.isVisible():
+                try:
+                    w.setFont(font)
+                except Exception:
+                    pass
     target.setStyleSheet(build_stylesheet())
-    for w in target.topLevelWidgets():
-        try:
-            w.setFont(font)
-            w.style().unpolish(w)
-            w.style().polish(w)
-            w.update()
-        except Exception:
-            pass
 
 
 def _to_grayscale(img: QImage) -> QImage:
