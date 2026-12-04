@@ -1,13 +1,19 @@
 (function () {
-  const THEME_KEY = "aizgere_theme";
+  const THEME_KEY = "aizgere_theme_mode";
   const LANG_KEY = "aizgere_lang";
   let I18N = {};
 
-  function applyTheme(theme) {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem(THEME_KEY, theme);
-    const btn = document.getElementById("theme-toggle");
-    if (btn) btn.textContent = theme === "dark" ? "☀ Light" : "🌙 Dark";
+  function resolveTheme(mode) {
+    if (mode === "light" || mode === "dark") return mode;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+
+  function applyTheme(mode) {
+    const resolved = resolveTheme(mode);
+    document.documentElement.setAttribute("data-theme", resolved);
+    localStorage.setItem(THEME_KEY, mode);
+    const sel = document.getElementById("theme-select");
+    if (sel && sel.value !== mode) sel.value = mode;
   }
 
   function detectLang(supported) {
@@ -27,16 +33,16 @@
     });
   }
 
-  const savedTheme = localStorage.getItem(THEME_KEY) ||
-    (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  applyTheme(savedTheme);
+  const savedMode = localStorage.getItem(THEME_KEY) || "system";
+  applyTheme(savedMode);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if ((localStorage.getItem(THEME_KEY) || "system") === "system") applyTheme("system");
+  });
 
-  const themeBtn = document.getElementById("theme-toggle");
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const cur = document.documentElement.getAttribute("data-theme");
-      applyTheme(cur === "dark" ? "light" : "dark");
-    });
+  const themeSel = document.getElementById("theme-select");
+  if (themeSel) {
+    themeSel.value = savedMode;
+    themeSel.addEventListener("change", (e) => applyTheme(e.target.value));
   }
 
   fetch("i18n.json")

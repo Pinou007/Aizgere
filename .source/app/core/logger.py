@@ -30,8 +30,10 @@ class ConversationLogger:
         self._lock = threading.Lock()
         self._session_file: Path | None = None
         self._actions_file: Path | None = None
+        self._daily_file: Path | None = None
+        self._last_logs_file: Path | None = None
         self._session_start: datetime | None = None
-        self._recent_events: deque[str] = deque(maxlen=500)
+        self._recent_events: deque[str] = deque(maxlen=800)
         self._init_actions_file()
 
     def _init_actions_file(self) -> None:
@@ -39,11 +41,36 @@ class ConversationLogger:
             log_dir = Path(config.get("logging", "log_dir", default="logs/sessions"))
             log_dir.mkdir(parents=True, exist_ok=True)
             self._actions_file = log_dir / "actions.log"
+            self._daily_file = log_dir / f"{datetime.now().strftime('%Y-%m-%d')}.log"
+            self._last_logs_file = log_dir / "last_logs.log"
         except Exception:
             self._actions_file = None
 
     def start_session(self, backend: str, account: str = "") -> None:
         self._init_actions_file()
+        if self._last_logs_file is not None:
+            try:
+                self._last_logs_file.write_text("", encoding="utf-8")
+            except Exception:
+                pass
+        # Rich system & boot diagnostics
+        import os, platform, sys
+        uptime_str = "unknown"
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                ms = ctypes.windll.kernel32.GetTickCount64()
+                mins = int(ms // 60000)
+                uptime_str = f"{mins // 60}h{mins % 60:02d}m"
+            except Exception:
+                pass
+        self.log_event(
+            "SYS",
+            "Environment snapshot",
+            f"os={platform.system()} {platform.release()} | host={platform.node()} | "
+            f"python={platform.python_version()} | cpus={os.cpu_count()} | pc_uptime={uptime_str} | "
+            f"lang={config.get('general', 'language')} | theme={config.get('general', 'theme')}",
+        )
         self.log_event("APP", "Session started", f"backend={backend} account={account or 'default'}")
         if not config.get("logging", "enabled", default=True):
             return
@@ -97,13 +124,16 @@ class ConversationLogger:
             line += f" — {details}"
         with self._lock:
             self._recent_events.append(line)
-            if self._actions_file is not None and config.get("logging", "log_actions", default=True):
-                try:
-                    self._actions_file.parent.mkdir(parents=True, exist_ok=True)
-                    with self._actions_file.open("a", encoding="utf-8") as fh:
-                        fh.write(line + "\n")
-                except Exception:
-                    pass
+            if config.get("logging", "log_actions", default=True):
+                for fp in (self._actions_file, self._daily_file, self._last_logs_file):
+                    if fp is None:
+                        continue
+                    try:
+                        fp.parent.mkdir(parents=True, exist_ok=True)
+                        with fp.open("a", encoding="utf-8") as fh:
+                            fh.write(line + "\n")
+                    except Exception:
+                        pass
 
     def log_action(self, action: str, details: str = "", success: bool = True) -> None:
         self.log_event("ACTION", action, details, level="OK" if success else "FAIL")

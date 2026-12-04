@@ -508,6 +508,14 @@ class VoicePopup(QMainWindow):
 
         self._build_ui()
         self.refresh_ui()
+        if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            QTimer.singleShot(650, self._prewarm_settings)
+
+    def _prewarm_settings(self) -> None:
+        try:
+            self._ensure_settings_view()
+        except Exception:
+            pass
 
     def _run_loop(self) -> None:
         asyncio.set_event_loop(self._loop)
@@ -568,6 +576,12 @@ class VoicePopup(QMainWindow):
         return self._onboarding_view
 
     def _build_chat_view(self) -> QWidget:
+        outer_wrap = QWidget()
+        outer_wrap.setStyleSheet("background: transparent;")
+        outer_hbox = QHBoxLayout(outer_wrap)
+        outer_hbox.setContentsMargins(0, 0, 0, 0)
+        outer_hbox.setSpacing(0)
+
         w = QWidget()
         w.setStyleSheet("background: transparent;")
         root = QVBoxLayout(w)
@@ -708,7 +722,41 @@ class VoicePopup(QMainWindow):
         bottom_bar.addWidget(self._btn_settings, alignment=Qt.AlignmentFlag.AlignBottom)
 
         root.addLayout(bottom_bar)
-        return w
+        outer_hbox.addWidget(w, 1)
+
+        # Slide-out Right History Drawer (never cropped, hover actions Open/Copy/Delete)
+        self._history_drawer = QFrame()
+        self._history_drawer.setObjectName("subpanel")
+        self._history_drawer.setMaximumWidth(0)
+        self._history_drawer.setMinimumWidth(0)
+        self._history_drawer_open = False
+        hd_l = QVBoxLayout(self._history_drawer)
+        hd_l.setContentsMargins(12, 14, 12, 14)
+        hd_l.setSpacing(8)
+
+        hd_top = QHBoxLayout()
+        self._hd_title = QLabel(t("main.history_tooltip"))
+        self._hd_title.setStyleSheet("font-weight: 700; font-size: 13px; background: transparent;")
+        hd_top.addWidget(self._hd_title, 1)
+        btn_hd_close = _HoverIconBtn("close", 14)
+        btn_hd_close.clicked.connect(self._toggle_history_drawer)
+        hd_top.addWidget(btn_hd_close)
+        hd_l.addLayout(hd_top)
+
+        self._hd_scroll = QScrollArea()
+        self._hd_scroll.setWidgetResizable(True)
+        self._hd_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._hd_list_wrap = QWidget()
+        self._hd_list_wrap.setStyleSheet("background: transparent;")
+        self._hd_list_l = QVBoxLayout(self._hd_list_wrap)
+        self._hd_list_l.setContentsMargins(0, 0, 2, 0)
+        self._hd_list_l.setSpacing(6)
+        self._hd_list_l.addStretch()
+        self._hd_scroll.setWidget(self._hd_list_wrap)
+        hd_l.addWidget(self._hd_scroll, 1)
+
+        outer_hbox.addWidget(self._history_drawer)
+        return outer_wrap
 
     def _open_working_folder(self) -> None:
         cur = Path(config.get("workspace", "current_dir", default=str(DEFAULT_WORKSPACE_BASE)))
@@ -939,11 +987,18 @@ class VoicePopup(QMainWindow):
         self._root_stack.setCurrentIndexAnimated(0)
 
     def show_settings(self) -> None:
-        self._animate_pulse(self._btn_settings)
         sv = self._ensure_settings_view()
         sv.load_values()
         conversation_logger.log_event("NAV", "Opened Settings view")
         self._root_stack.setCurrentIndexAnimated(1)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        show_q = bool(config.get("ui", "show_quota", default=True)) and self.width() >= 640
+        if hasattr(self, "_quota_ring"):
+            self._quota_ring.setVisible(show_q)
+        if hasattr(self, "_credit_lbl"):
+            self._credit_lbl.setVisible(show_q and bool(self._credit_lbl.text()))
 
     def _animate_shake(self, widget: QWidget) -> None:
         if not config.get("general", "animations", default=True):
@@ -976,9 +1031,9 @@ class VoicePopup(QMainWindow):
         anim.start()
 
     def _apply_quota_text(self, pct_txt: str) -> None:
-        show_q = bool(config.get("ui", "show_quota", default=True))
+        show_q = bool(config.get("ui", "show_quota", default=True)) and self.width() >= 640
         self._quota_ring.setVisible(show_q)
-        self._credit_lbl.setVisible(show_q and self.width() >= 540)
+        self._credit_lbl.setVisible(show_q)
         bname = str(config.get("backend", "active", default="antigravity")).capitalize()
         nums = [int(n) for n in re.findall(r"(\d+)\s*%", pct_txt or "")]
         pct_7d = nums[0] if len(nums) >= 1 else 100
@@ -1035,77 +1090,107 @@ class VoicePopup(QMainWindow):
                 return
 
     def _open_history_menu(self) -> None:
+        self._toggle_history_drawer()
+
+    def _toggle_history_drawer(self) -> None:
+        self._history_drawer_open = not self._history_drawer_open
+        if self._history_drawer_open:
+            self._populate_history_drawer()
+        target_w = 290 if self._history_drawer_open else 0
+        if config.get("general", "animations", default=True) and os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            anim = QPropertyAnimation(self._history_drawer, b"maximumWidth", self)
+            anim.setDuration(190)
+            anim.setStartValue(self._history_drawer.maximumWidth())
+            anim.setEndValue(target_w)
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._drawer_anim = anim
+            anim.start()
+        else:
+            self._history_drawer.setMaximumWidth(target_w)
+
+    def _copy_conversation_text(self, conv_id: str) -> None:
+        data = conversation_logger.load_conversation(conv_id)
+        if not data:
+            return
+        lines = []
+        for m in data.get("messages", []):
+            role = "Vous" if m.get("role") == "user" else "Aizgere"
+            lines.append(f"{role}: {m.get('text', '')}")
+        cb = QApplication.clipboard()
+        if cb and lines:
+            cb.setText("\n\n".join(lines))
+            self.show_toast(t("app.name"), t("main.copy"))
+
+    def _populate_history_drawer(self) -> None:
         p = get_palette()
-        popup = QFrame(self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
-        popup.setObjectName("history_popup")
-        popup.setFixedWidth(340)
-        popup.setMaximumHeight(420)
-        popup.setStyleSheet(
-            f"QFrame#history_popup {{ background-color: {p['surface']}; border: 1px solid {p['border']}; border-radius: 10px; }}"
-        )
-        pl = QVBoxLayout(popup)
-        pl.setContentsMargins(12, 10, 12, 10)
-        pl.setSpacing(8)
+        self._hd_title.setText(t("main.history_tooltip"))
+        while self._hd_list_l.count():
+            item = self._hd_list_l.takeAt(0)
+            if item and item.widget():
+                item.widget().deleteLater()
 
-        hdr = QLabel(t("main.history_tooltip"))
-        hdr.setStyleSheet(f"font-weight: 700; font-size: 13px; color: {p['text']}; background: transparent;")
-        pl.addWidget(hdr)
-
-        convs = conversation_logger.list_conversations(limit=30)
+        convs = conversation_logger.list_conversations(limit=40)
         if not convs:
             empty = QLabel(t("main.history_empty"))
             empty.setObjectName("muted")
+            empty.setWordWrap(True)
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
             empty.setContentsMargins(8, 24, 8, 24)
-            pl.addWidget(empty)
-        else:
-            sc = QScrollArea()
-            sc.setWidgetResizable(True)
-            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-            sc.setMaximumHeight(340)
-            inner = QWidget()
-            inner.setStyleSheet("background: transparent;")
-            il = QVBoxLayout(inner)
-            il.setContentsMargins(0, 0, 2, 0)
-            il.setSpacing(5)
-            for item in convs:
-                row_card = QFrame()
-                row_card.setObjectName("card")
-                rc_l = QHBoxLayout(row_card)
-                rc_l.setContentsMargins(8, 6, 6, 6)
-                rc_l.setSpacing(6)
+            self._hd_list_l.addWidget(empty)
+            self._hd_list_l.addStretch()
+            return
 
-                btn_open = QPushButton(item["title"])
-                btn_open.setStyleSheet(
-                    f"QPushButton {{ text-align: left; background: transparent; border: none; color: {p['text']}; font-weight: 500; }}"
-                    f"QPushButton:hover {{ color: {p['accent']}; }}"
-                )
-                btn_open.setCursor(Qt.CursorShape.PointingHandCursor)
-                btn_open.clicked.connect(lambda _=False, cid=item["id"], pop=popup: (pop.close(), self.load_conversation(cid)))
-                rc_l.addWidget(btn_open, 1)
+        for item in convs:
+            row_card = QFrame()
+            row_card.setObjectName("card")
+            rc_l = QHBoxLayout(row_card)
+            rc_l.setContentsMargins(8, 6, 6, 6)
+            rc_l.setSpacing(4)
 
-                meta = QLabel(f"{item['count']}")
-                meta.setObjectName("muted")
-                meta.setStyleSheet(f"font-size: 11px; color: {p['text_muted']}; background: transparent;")
-                rc_l.addWidget(meta)
+            btn_open = QPushButton(item["title"])
+            btn_open.setToolTip(item["title"])
+            btn_open.setStyleSheet(
+                f"QPushButton {{ text-align: left; background: transparent; border: none; color: {p['text']}; font-weight: 500; padding: 2px; }}"
+                f"QPushButton:hover {{ color: {p['accent']}; }}"
+            )
+            btn_open.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_open.clicked.connect(lambda _=False, cid=item["id"]: (self.load_conversation(cid), self._toggle_history_drawer()))
+            rc_l.addWidget(btn_open, 1)
 
-                btn_del = QPushButton()
-                btn_del.setObjectName("ghost_icon")
-                btn_del.setFixedSize(22, 22)
-                btn_del.setIcon(svg_icon("trash", p["text_muted"], 13))
-                btn_del.clicked.connect(
-                    lambda _=False, cid=item["id"], w=row_card: (conversation_logger.delete_conversation(cid), w.hide())
-                )
-                rc_l.addWidget(btn_del)
-                il.addWidget(row_card)
-            il.addStretch()
-            sc.setWidget(inner)
-            pl.addWidget(sc)
+            actions_wrap = QWidget()
+            actions_wrap.setStyleSheet("background: transparent;")
+            aw_l = QHBoxLayout(actions_wrap)
+            aw_l.setContentsMargins(0, 0, 0, 0)
+            aw_l.setSpacing(2)
 
-        popup.adjustSize()
-        pos = self._btn_history.mapToGlobal(self._btn_history.rect().bottomRight())
-        popup.move(pos.x() - popup.width(), pos.y() + 6)
-        popup.show()
+            b_open = QPushButton()
+            b_open.setObjectName("ghost_icon")
+            b_open.setFixedSize(22, 22)
+            b_open.setToolTip("Ouvrir")
+            b_open.setIcon(svg_icon("folder-open", p["text_muted"], 12))
+            b_open.clicked.connect(lambda _=False, cid=item["id"]: (self.load_conversation(cid), self._toggle_history_drawer()))
+            aw_l.addWidget(b_open)
+
+            b_copy = QPushButton()
+            b_copy.setObjectName("ghost_icon")
+            b_copy.setFixedSize(22, 22)
+            b_copy.setToolTip(t("main.copy"))
+            b_copy.setIcon(svg_icon("copy", p["text_muted"], 12))
+            b_copy.clicked.connect(lambda _=False, cid=item["id"]: self._copy_conversation_text(cid))
+            aw_l.addWidget(b_copy)
+
+            b_del = QPushButton()
+            b_del.setObjectName("ghost_icon")
+            b_del.setFixedSize(22, 22)
+            b_del.setToolTip("Supprimer")
+            b_del.setIcon(svg_icon("trash", p["text_muted"], 12))
+            b_del.clicked.connect(
+                lambda _=False, cid=item["id"], w=row_card: (conversation_logger.delete_conversation(cid), w.hide())
+            )
+            aw_l.addWidget(b_del)
+            rc_l.addWidget(actions_wrap)
+            self._hd_list_l.addWidget(row_card)
+        self._hd_list_l.addStretch()
 
     def load_conversation(self, conv_id: str) -> None:
         data = conversation_logger.load_conversation(conv_id)

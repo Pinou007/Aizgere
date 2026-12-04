@@ -3,56 +3,100 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aizgere — Local Desktop AI Voice Assistant</title>
+  <title>Aizgere — Desktop Voice AI Assistant</title>
   <link rel="icon" href="assets/icon.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="container">
     <header>
-      <a class="brand" href="./">
+      <a class="brand" href="index.html">
         <img src="assets/icon.png" alt="Aizgere" />
         <span>Aizgere</span>
       </a>
-      <div class="nav-actions">
-        <button id="theme-toggle" class="btn" type="button">☀ Light</button>
-        <a class="btn" href="https://github.com/Pinou007/Aizgere" target="_blank" rel="noopener">GitHub</a>
-      </div>
+      <nav>
+        <a href="index.html" class="active" data-i18n="nav_home">Home</a>
+        <a href="download.html" data-i18n="nav_dl">Download</a>
+        <a href="docs.html" data-i18n="nav_docs">Documentation</a>
+        <a href="privacy.html" data-i18n="nav_privacy">Privacy &amp; GDPR</a>
+        <a href="download.html" class="nav-cta" data-i18n="nav_get">Get Aizgere</a>
+      </nav>
     </header>
 
-    <section class="hero">
-      <img class="logo" src="assets/icon.png" alt="Aizgere Logo" />
-      <div class="badge" data-i18n="badge">v2.2.0 • Open Source • 100% Local</div>
-      <h1 data-i18n="hero_title">Your voice-first desktop AI assistant.</h1>
-      <p data-i18n="hero_sub">Speak or type naturally. Aizgere connects locally to Google Antigravity and Anthropic Claude with real-time speech, floating HUD, and zero telemetry.</p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/Pinou007/Aizgere/releases/latest" data-i18n="dl_win">Download for Windows</a>
-        <a class="btn" href="https://github.com/Pinou007/Aizgere#linux" data-i18n="dl_linux">Linux Guide</a>
+    <section class="hero-split">
+      <div>
+        <img class="hero-logo" src="assets/icon.png" alt="Aizgere Logo" />
+        <div class="badge" data-i18n="badge">v2.2.0 • 100% Local • Zero Telemetry</div>
+        <h1 data-i18n="hero_title">Aizgere</h1>
+        <p class="lead" data-i18n="hero_sub">Speak or type naturally. Aizgere turns your voice into real desktop actions via Google Antigravity and Claude Code, inside a clean transparent window.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="download.html" data-i18n="btn_start_dl">Start Downloading</a>
+          <a class="btn" href="docs.html" data-i18n="btn_read_docs">Read Documentation</a>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <div class="tilt-frame">
+          <img src="assets/preview_chat_dark.png" alt="Aizgere Desktop Chat" />
+        </div>
       </div>
     </section>
 
-    <section class="grid">
-      <div class="card">
-        <h3 data-i18n="f1_t">Fast Voice &amp; VAD</h3>
-        <p data-i18n="f1_d">Pre-roll speech buffering and vectorized noise reduction keep every syllable crisp across Google Speech, Whisper, and Windows SAPI.</p>
+    <section class="section">
+      <h2 class="section-title" data-i18n="adv_title">Three core advantages</h2>
+      <p class="section-sub" data-i18n="adv_sub">Designed to stay out of your way and execute tasks fast.</p>
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-icon">🎙️</div>
+          <h3 data-i18n="f1_t">Zero-Clip Voice Capture</h3>
+          <p data-i18n="f1_d">A 0.42s pre-speech ring buffer and vectorized noise reduction keep every syllable crisp across Google Speech, Whisper, and Windows SAPI.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">⚡</div>
+          <h3 data-i18n="f2_t">Real OS Execution</h3>
+          <p data-i18n="f2_d">Connected directly to Google Antigravity CLI and Anthropic Claude Code with full workspace tools, per-session folders, and live quota ring.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🛡️</div>
+          <h3 data-i18n="f4_t">100% Local &amp; Portable</h3>
+          <p data-i18n="f4_d">Every setting, conversation, and log stays on your PC in AizgereData/. Zero analytics, zero cloud tracking, GDPR-compliant by design.</p>
+        </div>
       </div>
-      <div class="card">
-        <h3 data-i18n="f2_t">Isolated Multi-Account AI</h3>
-        <p data-i18n="f2_d">Run Google Antigravity and Claude Code in portable isolated CLI profiles with live 7-day and 5-hour quota ring monitoring.</p>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title" data-i18n="ways_title">Built for every workflow</h2>
+      <p class="section-sub" data-i18n="ways_sub">Switch effortlessly between silent HUD mode, full chat, and deep customization.</p>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-icon">🫧</div>
+          <h3 data-i18n="w1_t">Floating MiniVoice HUD (²+F2)</h3>
+          <p data-i18n="w1_d">Talk from anywhere without opening the main window. See live speech waveforms and quick answers, or double-click the pill to jump into chat.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🎨</div>
+          <h3 data-i18n="w2_t">20 Themes, Acrylic &amp; 44 Languages</h3>
+          <p data-i18n="w2_d">Native Windows 11 Acrylic transparency, System/Light/Dark swatches, OpenDyslexic reading mode, and automatic OS language detection.</p>
+        </div>
       </div>
-      <div class="card">
-        <h3 data-i18n="f3_t">44 Languages &amp; Themes</h3>
-        <p data-i18n="f3_d">System/Light/Dark modes, 20 color swatches, native Windows Acrylic, OpenDyslexic support, and 44 built-in languages.</p>
-      </div>
-      <div class="card">
-        <h3 data-i18n="f4_t">100% Portable &amp; Private</h3>
-        <p data-i18n="f4_d">Every conversation gets its own Session folder inside AizgereData/. Zero telemetry, zero cloud tracking, GDPR-ready.</p>
-      </div>
+      <img class="shot-wide" src="assets/preview_appearance_hud.png" alt="Aizgere Settings and HUD" />
+    </section>
+
+    <section class="bottom-cta">
+      <h2 data-i18n="cta_title">Ready to try Aizgere?</h2>
+      <p data-i18n="cta_sub">Pick your operating system and install in under a minute.</p>
+      <a class="btn btn-primary" href="download.html" data-i18n="btn_start_dl">Start Downloading →</a>
     </section>
 
     <footer>
       <span data-i18n="footer">Made by Pinou007 • Open Source (Non-Commercial) • contact@pinou007.fr</span>
-      <select id="lang-select" aria-label="Language"></select>
+      <div class="footer-controls">
+        <select id="theme-select" aria-label="Theme">
+          <option value="system">Theme: System</option>
+          <option value="light">Theme: Light</option>
+          <option value="dark">Theme: Dark</option>
+        </select>
+        <select id="lang-select" aria-label="Language"></select>
+      </div>
     </footer>
   </div>
   <script src="app.js"></script>

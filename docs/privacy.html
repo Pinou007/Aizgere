@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy &amp; GDPR — Aizgere</title>
+  <link rel="icon" href="assets/icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <a class="brand" href="index.html">
+        <img src="assets/icon.png" alt="Aizgere" />
+        <span>Aizgere</span>
+      </a>
+      <nav>
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="download.html" data-i18n="nav_dl">Download</a>
+        <a href="docs.html" data-i18n="nav_docs">Documentation</a>
+        <a href="privacy.html" class="active" data-i18n="nav_privacy">Privacy &amp; GDPR</a>
+      </nav>
+    </header>
+
+    <section class="section">
+      <h1 class="section-title">Privacy Policy (GDPR) &amp; License</h1>
+      <p class="section-sub">Aizgere is 100% local, open source (non-commercial), and collects zero telemetry.</p>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Zero Data Collection</h3>
+          <p>Pinou007 operates no telemetry, analytics, or conversation servers. All configuration files, sessions, and logs reside strictly inside your local <code>AizgereData/</code> directory.</p>
+        </div>
+        <div class="card">
+          <h3>Non-Commercial Open Source License</h3>
+          <p>Free for personal, educational, and non-profit use with clear attribution to <strong>Pinou007</strong> (<code>Aizgere</code>). Commercial exploitation requires prior written permission at <code>contact@pinou007.fr</code>.</p>
+        </div>
+      </div>
+      <div style="margin-top:20px;">
+        <a class="btn btn-primary" href="https://github.com/Pinou007/Aizgere/blob/main/.documentation/CONDITIONS_UTILISATION_RGPD.md" target="_blank" rel="noopener">Read Full Legal &amp; GDPR Document (FR)</a>
+      </div>
+    </section>
+
+    <footer>
+      <span data-i18n="footer">Made by Pinou007 • Open Source (Non-Commercial) • contact@pinou007.fr</span>
+      <div class="footer-controls">
+        <select id="theme-select" aria-label="Theme">
+          <option value="system">Theme: System</option>
+          <option value="light">Theme: Light</option>
+          <option value="dark">Theme: Dark</option>
+        </select>
+        <select id="lang-select" aria-label="Language"></select>
+      </div>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

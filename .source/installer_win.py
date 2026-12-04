@@ -61,9 +61,115 @@ from PyQt6.QtWidgets import (
 APP_NAME = "Aizgere"
 APP_VERSION = "2.2.0"
 GITHUB_REPO = "Pinou007/Aizgere"
-FINISH_URL = "http://l.pinou007.fr/Aizgere"
+FINISH_URL = "https://aizgere.pinou007.fr/thanks"
+THANKS_URL = "https://aizgere.pinou007.fr/thanks"
+GOODBYE_URL = "https://aizgere.pinou007.fr/goodbye"
 BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 UNINSTALL_REG_KEY = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{APP_NAME}"
+
+_LOCALE_TAG_MAP = {
+    "fr": ("Français (France)", "fr-FR"),
+    "en": ("English (United States)", "en-US"),
+    "es": ("Español (España)", "es-ES"),
+    "de": ("Deutsch (Deutschland)", "de-DE"),
+    "it": ("Italiano (Italia)", "it-IT"),
+    "pt": ("Português (Brasil)", "pt-BR"),
+    "nl": ("Nederlands (Nederland)", "nl-NL"),
+    "pl": ("Polski (Polska)", "pl-PL"),
+    "ru": ("Русский (Россия)", "ru-RU"),
+    "uk": ("Українська (Україна)", "uk-UA"),
+    "ja": ("日本語 (日本)", "ja-JP"),
+    "ko": ("한국어 (대한민국)", "ko-KR"),
+    "zh": ("中文 (简体)", "zh-CN"),
+    "ar": ("العربية (السعودية)", "ar-SA"),
+    "tr": ("Türkçe (Türkiye)", "tr-TR"),
+    "hi": ("हिन्दी (भारत)", "hi-IN"),
+    "sv": ("Svenska (Sverige)", "sv-SE"),
+    "da": ("Dansk (Danmark)", "da-DK"),
+    "fi": ("Suomi (Suomi)", "fi-FI"),
+    "no": ("Norsk (Norge)", "nb-NO"),
+    "cs": ("Čeština (Česko)", "cs-CZ"),
+    "ro": ("Română (România)", "ro-RO"),
+    "hu": ("Magyar (Magyarország)", "hu-HU"),
+    "el": ("Ελληνικά (Ελλάδα)", "el-GR"),
+    "he": ("עברית (ישראל)", "he-IL"),
+    "th": ("ไทย (ไทย)", "th-TH"),
+    "vi": ("Tiếng Việt (Việt Nam)", "vi-VN"),
+    "id": ("Bahasa Indonesia", "id-ID"),
+    "ms": ("Bahasa Melayu", "ms-MY"),
+    "bn": ("বাংলা (বাংলাদেশ)", "bn-BD"),
+    "ur": ("اردو (پاکستان)", "ur-PK"),
+    "fa": ("فارسی (ایران)", "fa-IR"),
+    "bg": ("Български (България)", "bg-BG"),
+    "sk": ("Slovenčina (Slovensko)", "sk-SK"),
+    "hr": ("Hrvatski (Hrvatska)", "hr-HR"),
+    "sr": ("Српски (Србија)", "sr-RS"),
+    "ca": ("Català (Espanya)", "ca-ES"),
+    "lt": ("Lietuvių (Lietuva)", "lt-LT"),
+    "lv": ("Latviešu (Latvija)", "lv-LV"),
+    "sl": ("Slovenščina (Slovenija)", "sl-SI"),
+    "sw": ("Kiswahili (Kenya)", "sw-KE"),
+    "mr": ("मराठी (भारत)", "mr-IN"),
+    "te": ("తెలుగు (భారతదేశం)", "te-IN"),
+    "ta": ("தமிழ் (இந்தியா)", "ta-IN"),
+}
+
+
+class _AndroidToggle(QWidget):
+    """Android-style sliding pill toggle switch with label."""
+
+    toggled = pyqtSignal(bool)
+
+    def __init__(self, text: str = "", checked: bool = False, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._checked = bool(checked)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 2, 0, 2)
+        row.setSpacing(10)
+
+        self._btn = QPushButton()
+        self._btn.setCheckable(True)
+        self._btn.setChecked(self._checked)
+        self._btn.setFixedSize(42, 22)
+        self._btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn.clicked.connect(self._on_click)
+        row.addWidget(self._btn)
+
+        self._lbl = QLabel(text)
+        self._lbl.setCursor(Qt.CursorShape.PointingHandCursor)
+        row.addWidget(self._lbl, 1)
+        self._refresh()
+
+    def _on_click(self) -> None:
+        self._checked = self._btn.isChecked()
+        self._refresh()
+        self.toggled.emit(self._checked)
+
+    def mousePressEvent(self, event) -> None:
+        self._btn.click()
+
+    def isChecked(self) -> bool:
+        return self._checked
+
+    def setChecked(self, v: bool) -> None:
+        self._checked = bool(v)
+        self._btn.setChecked(self._checked)
+        self._refresh()
+
+    def setText(self, text: str) -> None:
+        self._lbl.setText(text)
+
+    def _refresh(self) -> None:
+        if self._checked:
+            self._btn.setStyleSheet(
+                "QPushButton { background-color: #F97316; border: none; border-radius: 11px; text-align: right; padding: 2px 3px; color: #FFFFFF; font-size: 13px; }"
+            )
+            self._btn.setText("●")
+        else:
+            self._btn.setStyleSheet(
+                "QPushButton { background-color: #2E2E36; border: 1px solid #42424E; border-radius: 11px; text-align: left; padding: 2px 3px; color: #A1A1AA; font-size: 13px; }"
+            )
+            self._btn.setText("●")
 
 
 def _parse_ver(v: str) -> tuple[int, ...]:
@@ -219,13 +325,14 @@ def _load_all_lang_choices() -> list[tuple[str, str]]:
                     data = json.loads(fp.read_text(encoding="utf-8", errors="ignore"))
                     code = str(data.get("code") or fp.stem)
                     native = str(data.get("native_name") or code.upper())
-                    items.append((code, f"{native} ({code})"))
+                    loc_name, loc_tag = _LOCALE_TAG_MAP.get(code, (native, code))
+                    items.append((code, f"{loc_name} ({loc_tag})"))
                 except Exception:
                     continue
             if items:
                 items.sort(key=lambda x: (0 if x[0] == "fr" else (1 if x[0] == "en" else 2), x[1]))
                 return items
-    return list(_LANG_CHOICES)
+    return [(c, f"{_LOCALE_TAG_MAP.get(c, (lbl, c))[0]} ({_LOCALE_TAG_MAP.get(c, (lbl, c))[1]})") for c, lbl in _LANG_CHOICES]
 
 
 def _load_terms_text(lang: str = "fr") -> str:
@@ -406,9 +513,10 @@ class _InstallWorker(QThread):
                 for idx, m in enumerate(members, 1):
                     zf.extract(m, self.dest_dir)
                     total_size_kb += max(1, m.file_size // 1024)
-                    if idx % 15 == 0 or idx == total:
+                    # Deliberate gentle throttle (8ms) so low-spec PCs never freeze or spike CPU/disk
+                    time.sleep(0.008)
+                    if idx % 10 == 0 or idx == total:
                         self.progress.emit(42 + int(36 * idx / total), f"Extraction ({idx}/{total})...")
-                        time.sleep(0.003)  # Keep CPU/IO gentle and smooth
 
             if self.source_mode == "online" and (self.dest_dir / "_download_pkg.zip").exists():
                 (self.dest_dir / "_download_pkg.zip").unlink(missing_ok=True)
@@ -761,25 +869,14 @@ class InstallerWindow(QWidget):
         l1.addLayout(r1)
         self.stack.addWidget(p1)
 
-        # Page 2: Source (Offline vs GitHub) + Path + Startup
+        # Page 2: Path + Startup + Discreet Source
         p2 = QWidget()
         l2 = QVBoxLayout(p2)
-        l2.setSpacing(10)
+        l2.setSpacing(12)
         self.lbl_src_title = QLabel()
         self.lbl_src_title.setStyleSheet("font-size:16px; font-weight:700;")
         l2.addWidget(self.lbl_src_title)
-        self.lbl_gh_status = QLabel()
-        self.lbl_gh_status.setStyleSheet("color:#F97316;")
-        l2.addWidget(self.lbl_gh_status)
 
-        self.rad_offline = QRadioButton()
-        self.rad_online = QRadioButton()
-        self.rad_offline.setChecked(True)
-        self.rad_online.setEnabled(False)
-        l2.addWidget(self.rad_offline)
-        l2.addWidget(self.rad_online)
-
-        l2.addSpacing(8)
         self.lbl_dest = QLabel()
         l2.addWidget(self.lbl_dest)
         prow = QHBoxLayout()
@@ -791,12 +888,32 @@ class InstallerWindow(QWidget):
         prow.addWidget(self.btn_browse)
         l2.addLayout(prow)
 
-        self.chk_startup = QCheckBox()
-        self.chk_startup.setChecked(True)
+        self.chk_startup = _AndroidToggle("", checked=True)
         l2.addWidget(self.chk_startup)
-        self.chk_desktop = QCheckBox()
-        self.chk_desktop.setChecked(True)
+        self.chk_desktop = _AndroidToggle("", checked=True)
         l2.addWidget(self.chk_desktop)
+
+        # Discreet installation source card
+        src_card = QFrame()
+        src_card.setObjectName("card")
+        sc_l = QVBoxLayout(src_card)
+        sc_l.setContentsMargins(12, 8, 12, 8)
+        sc_l.setSpacing(4)
+        self.lbl_gh_status = QLabel()
+        self.lbl_gh_status.setStyleSheet("color:#A1A1AA; font-size:11px;")
+        sc_l.addWidget(self.lbl_gh_status)
+        srow = QHBoxLayout()
+        self.rad_offline = QRadioButton()
+        self.rad_online = QRadioButton()
+        self.rad_offline.setStyleSheet("font-size:11px; color:#A1A1AA;")
+        self.rad_online.setStyleSheet("font-size:11px; color:#A1A1AA;")
+        self.rad_offline.setChecked(True)
+        self.rad_online.setEnabled(False)
+        srow.addWidget(self.rad_offline)
+        srow.addWidget(self.rad_online)
+        srow.addStretch()
+        sc_l.addLayout(srow)
+        l2.addWidget(src_card)
         l2.addStretch()
         r2 = QHBoxLayout()
         self.btn_back_2 = QPushButton()
@@ -829,7 +946,6 @@ class InstallerWindow(QWidget):
         l3.addWidget(self.terms_browser, 1)
 
         self.chk_accept = QCheckBox()
-        self.chk_accept.toggled.connect(lambda v: self.btn_go_install.setEnabled(v))
         l3.addWidget(self.chk_accept)
         r3 = QHBoxLayout()
         self.btn_back_3 = QPushButton()
@@ -839,7 +955,16 @@ class InstallerWindow(QWidget):
         self.btn_go_install = QPushButton()
         self.btn_go_install.setObjectName("primary")
         self.btn_go_install.setEnabled(False)
+        self.btn_go_install.setCursor(Qt.CursorShape.ForbiddenCursor)
         self.btn_go_install.clicked.connect(self._start_install)
+        self.chk_accept.toggled.connect(
+            lambda v: (
+                self.btn_go_install.setEnabled(v),
+                self.btn_go_install.setCursor(
+                    Qt.CursorShape.PointingHandCursor if v else Qt.CursorShape.ForbiddenCursor
+                ),
+            )
+        )
         r3.addWidget(self.btn_go_install)
         l3.addLayout(r3)
         self.stack.addWidget(p3)
@@ -946,7 +1071,7 @@ class InstallerWindow(QWidget):
         self.chk_launch.show()
         self.btn_finish.show()
         try:
-            webbrowser.open(FINISH_URL)
+            webbrowser.open(THANKS_URL)
         except Exception:
             pass
 
@@ -1072,7 +1197,7 @@ class InstallerWindow(QWidget):
         QMessageBox.information(self, APP_NAME, msg)
         if was_uninst:
             try:
-                webbrowser.open(FINISH_URL)
+                webbrowser.open(GOODBYE_URL)
             except Exception:
                 pass
             res = QMessageBox.question(
@@ -1142,6 +1267,24 @@ def _run_silent_install(args: list[str]) -> int:
     return 0
 
 
+def _detect_existing_install() -> bool:
+    for root_hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(root_hive, UNINSTALL_REG_KEY) as k:
+                loc, _ = winreg.QueryValueEx(k, "InstallLocation")
+                if loc and (Path(loc) / f"{APP_NAME}.exe").exists():
+                    return True
+        except Exception:
+            pass
+    for p in (
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / APP_NAME / f"{APP_NAME}.exe",
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / APP_NAME / f"{APP_NAME}.exe",
+    ):
+        if p.exists():
+            return True
+    return False
+
+
 if __name__ == "__main__":
     if "--silent" in sys.argv:
         sys.exit(_run_silent_install(sys.argv[1:]))
@@ -1153,6 +1296,8 @@ if __name__ == "__main__":
         maint = "uninstall"
     elif "--repair" in sys.argv:
         maint = "repair"
+    elif "--install" not in sys.argv and _detect_existing_install():
+        maint = "uninstall"
     w = InstallerWindow(maint_mode=maint)
     w.show()
     sys.exit(app.exec())

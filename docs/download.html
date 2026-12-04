@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Download — Aizgere</title>
+  <link rel="icon" href="assets/icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <a class="brand" href="index.html">
+        <img src="assets/icon.png" alt="Aizgere" />
+        <span>Aizgere</span>
+      </a>
+      <nav>
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="download.html" class="active" data-i18n="nav_dl">Download</a>
+        <a href="docs.html" data-i18n="nav_docs">Documentation</a>
+        <a href="privacy.html" data-i18n="nav_privacy">Privacy &amp; GDPR</a>
+      </nav>
+    </header>
+
+    <section class="section">
+      <h1 class="section-title">Download Aizgere v2.2.0</h1>
+      <p class="section-sub">Choose your operating system and preferred package format.</p>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-icon">🪟</div>
+          <h3>Windows Installer (.exe)</h3>
+          <p>Guided 4-step installer with automatic shortcut creation, startup registration, and built-in Repair/Update/Uninstall assistant.</p>
+          <div style="margin-top:16px;">
+            <a class="btn btn-primary" href="https://github.com/Pinou007/Aizgere/releases/latest/download/Aizgere-Setup-2.2.0.exe">Download Setup (.exe)</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-icon">📦</div>
+          <h3>Windows Portable (.zip)</h3>
+          <p>Zero-install archive. Extract anywhere (USB or folder) — all data stays cleanly inside <code>AizgereData/</code>.</p>
+          <div style="margin-top:16px;">
+            <a class="btn" href="https://github.com/Pinou007/Aizgere/releases/latest/download/Aizgere-2.2.0-win64-portable.zip">Download Portable (.zip)</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-icon">🐧</div>
+          <h3>Linux (Ubuntu / Debian / Arch)</h3>
+          <p>Clone the repository and run the automated Linux installer script (Python 3.11+, PyQt6, PortAudio).</p>
+          <pre>git clone https://github.com/Pinou007/Aizgere.git
+cd Aizgere
+bash .source/install_aizgere_linux.sh</pre>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span data-i18n="footer">Made by Pinou007 • Open Source (Non-Commercial) • contact@pinou007.fr</span>
+      <div class="footer-controls">
+        <select id="theme-select" aria-label="Theme">
+          <option value="system">Theme: System</option>
+          <option value="light">Theme: Light</option>
+          <option value="dark">Theme: Dark</option>
+        </select>
+        <select id="lang-select" aria-label="Language"></select>
+      </div>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

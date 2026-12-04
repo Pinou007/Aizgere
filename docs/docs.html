@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Documentation — Aizgere</title>
+  <link rel="icon" href="assets/icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <a class="brand" href="index.html">
+        <img src="assets/icon.png" alt="Aizgere" />
+        <span>Aizgere</span>
+      </a>
+      <nav>
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="download.html" data-i18n="nav_dl">Download</a>
+        <a href="docs.html" class="active" data-i18n="nav_docs">Documentation</a>
+        <a href="privacy.html" data-i18n="nav_privacy">Privacy &amp; GDPR</a>
+      </nav>
+    </header>
+
+    <section class="section">
+      <h1 class="section-title">Settings &amp; Feature Documentation</h1>
+      <p class="section-sub">A complete guide to every category inside Aizgere Settings.</p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>⚙️ General</h3>
+          <ul>
+            <li><strong>Launch at startup &amp; Start minimized:</strong> Keep Aizgere ready in the system tray.</li>
+            <li><strong>Workspace directory:</strong> Base folder where per-chat <code>Session_*</code> subfolders are created.</li>
+            <li><strong>Autonomous permissions:</strong> Allow AI CLIs to run commands automatically or ask confirmation.</li>
+            <li><strong>Auto-updates:</strong> Check GitHub for newer releases.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🎨 Appearance</h3>
+          <ul>
+            <li><strong>Language:</strong> Switch between 44 built-in languages (auto-detected from OS).</li>
+            <li><strong>Theme Picker:</strong> Choose System, Light, or Dark mode plus 20 circular color swatches.</li>
+            <li><strong>Windows Acrylic:</strong> Adjust background opacity and blur sliders.</li>
+            <li><strong>OpenDyslexic &amp; HUD Grid:</strong> Accessibility font toggle and 3×3 screen placement for the floating pill.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>⌨️ Shortcuts</h3>
+          <ul>
+            <li><code>²+F1</code> — Start voice chat in the main window.</li>
+            <li><code>²+F2</code> — Headless MiniVoice HUD pill (double-click pill to open chat).</li>
+            <li><code>²+F3</code> / <code>²+F5</code> / <code>²+F6</code> — New chat, Stop speaking, Mute AI.</li>
+            <li>Click any keycap capsule to rebind with keyboard or mouse buttons.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🤖 AI Connection</h3>
+          <ul>
+            <li>Connect <strong>Google Antigravity CLI (<code>agy</code>)</strong> or <strong>Claude Code (<code>claude</code>)</strong>.</li>
+            <li>Select models, reasoning effort, and customize your system pre-prompt.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🎙️ Audio (STT) &amp; 🔊 Text-to-Speech (TTS)</h3>
+          <ul>
+            <li><strong>STT:</strong> Google Speech Recognition, local <code>faster-whisper</code>, or Windows Speech. Includes live mic tester &amp; VAD sensitivity.</li>
+            <li><strong>TTS:</strong> Microsoft Edge Neural voices, Google TTS, or offline Windows SAPI5 with speed, pitch, volume, and speaker test.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🗂️ History, Logs, Terms &amp; Credits</h3>
+          <ul>
+            <li><strong>History:</strong> Browse, open, copy, or delete saved conversations and their session folders.</li>
+            <li><strong>Logs:</strong> Inspect dated log files (<code>YYYY-MM-DD.log</code>) and <code>last_logs.log</code>, or report a bug with logs attached.</li>
+            <li><strong>Terms &amp; Credits:</strong> Read localized GDPR terms and support the project.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span data-i18n="footer">Made by Pinou007 • Open Source (Non-Commercial) • contact@pinou007.fr</span>
+      <div class="footer-controls">
+        <select id="theme-select" aria-label="Theme">
+          <option value="system">Theme: System</option>
+          <option value="light">Theme: Light</option>
+          <option value="dark">Theme: Dark</option>
+        </select>
+        <select id="lang-select" aria-label="Language"></select>
+      </div>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

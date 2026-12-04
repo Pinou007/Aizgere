@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Optional
 
 from PyQt6.QtCore import QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QKeySequence, QPixmap, QShortcut, QSyntaxHighlighter, QTextCharFormat
+from PyQt6.QtGui import QColor, QIcon, QKeySequence, QPixmap, QShortcut, QSyntaxHighlighter, QTextCharFormat
 from PyQt6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -225,6 +225,7 @@ class SettingsView(QWidget):
             ("cpu", "settings.tab.ai", self._build_ai_page()),
             ("mic", "settings.tab.audio", self._build_audio_page()),
             ("volume", "settings.tab.tts", self._build_tts_page()),
+            ("time", "main.history_tooltip", self._build_history_page()),
             ("file-text", "settings.tab.log", self._build_log_page()),
             ("shield", "settings.tab.terms", self._build_terms_page()),
             ("book", "settings.tab.sources", self._build_credits_page()),
@@ -575,6 +576,9 @@ class SettingsView(QWidget):
         margins = (10, 12, 10, 12) if mode == "rail" else ((14, 14, 14, 14) if compact else (24, 18, 24, 18))
         for pl in self._page_layouts:
             pl.setContentsMargins(*margins)
+        for csbtn, icon_key, tip in getattr(self, "_credits_social_meta", []):
+            csbtn.setText("" if compact else tip)
+            csbtn.setToolTip(tip)
 
     def _on_run_as_admin_toggled(self, v: bool) -> None:
         self._auto_save("general", "run_as_admin", v)
@@ -1134,7 +1138,43 @@ class SettingsView(QWidget):
         threading.Thread(target=_bg, daemon=True).start()
 
     # ------------------------------------------------------------------
-    # Page 6: Log (Portable History Browser + Colored YAML/Log Viewer)
+    # Page 6: Historique des conversations (séparé des Logs)
+    # ------------------------------------------------------------------
+
+    def _build_history_page(self) -> QWidget:
+        p = get_palette()
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(24, 18, 24, 18)
+        layout.setSpacing(12)
+        self._page_layouts.append(layout)
+
+        hdr = QLabel(f"<b>{t('log.conversations_title')}</b>")
+        hdr.setObjectName("section_title")
+        layout.addWidget(hdr)
+
+        conv_box = QGroupBox(t("main.history_tooltip"))
+        conv_l = QGridLayout(conv_box)
+        conv_l.setSpacing(8)
+        self._cmb_conv_history = QComboBox()
+        self._cmb_conv_history.setMinimumWidth(160)
+        conv_l.addWidget(self._cmb_conv_history, 0, 0, 1, 2)
+
+        btn_del_conv = QPushButton(t("log.delete_conv"))
+        btn_del_conv.setIcon(svg_icon("trash", p["text"], 14))
+        btn_del_conv.clicked.connect(self._on_delete_selected_conv)
+        conv_l.addWidget(btn_del_conv, 1, 0)
+
+        btn_del_all = QPushButton(t("log.delete_all_convs"))
+        btn_del_all.setIcon(svg_icon("trash", p["danger"], 14))
+        btn_del_all.clicked.connect(self._on_delete_all_convs)
+        conv_l.addWidget(btn_del_all, 1, 1)
+        layout.addWidget(conv_box)
+        layout.addStretch()
+        return w
+
+    # ------------------------------------------------------------------
+    # Page 7: Log (Derniers logs, logs par date & lecteur coloré)
     # ------------------------------------------------------------------
 
     def _build_log_page(self) -> QWidget:
@@ -1148,23 +1188,6 @@ class SettingsView(QWidget):
         self._chk_log_enabled = ToggleSwitch(t("log.enabled"))
         self._chk_log_enabled.toggled.connect(lambda v: self._auto_save("logging", "enabled", v))
         layout.addWidget(self._chk_log_enabled)
-
-        # Saved Conversations Management (Delete selected / Delete all)
-        conv_box = QGroupBox(t("log.conversations_title"))
-        conv_l = QGridLayout(conv_box)
-        conv_l.setSpacing(8)
-        self._cmb_conv_history = QComboBox()
-        self._cmb_conv_history.setMinimumWidth(140)
-        conv_l.addWidget(self._cmb_conv_history, 0, 0, 1, 2)
-
-        btn_del_conv = QPushButton(t("log.delete_conv"))
-        btn_del_conv.clicked.connect(self._on_delete_selected_conv)
-        conv_l.addWidget(btn_del_conv, 1, 0)
-
-        btn_del_all = QPushButton(t("log.delete_all_convs"))
-        btn_del_all.clicked.connect(self._on_delete_all_convs)
-        conv_l.addWidget(btn_del_all, 1, 1)
-        layout.addWidget(conv_box)
 
         btn_row = QGridLayout()
         btn_row.setSpacing(8)
@@ -1228,8 +1251,13 @@ class SettingsView(QWidget):
         self._cmb_log_file.blockSignals(True)
         self._cmb_log_file.clear()
         log_dir = Path(config.get("logging", "log_dir", default=str(DATA_DIR / "logs")))
+        last_logs = log_dir / "last_logs.log"
         actions_log = log_dir / "actions.log"
-        self._cmb_log_file.addItem("actions.log (Journal principal)", str(actions_log))
+        self._cmb_log_file.addItem("last_logs.log (Dernière session)", str(last_logs))
+        self._cmb_log_file.addItem("actions.log (Journal complet)", str(actions_log))
+        if log_dir.exists():
+            for lf in sorted(log_dir.glob("20*.log"), reverse=True)[:60]:
+                self._cmb_log_file.addItem(f"Date : {lf.stem}", str(lf))
         sess_dir = log_dir / "sessions"
         if sess_dir.exists():
             for md in sorted(sess_dir.glob("*.md"), reverse=True)[:40]:
@@ -1368,14 +1396,14 @@ class SettingsView(QWidget):
         ot_l.addWidget(btn_open_doc, alignment=Qt.AlignmentFlag.AlignLeft)
         tabs.addTab(online_tab, "GitHub en ligne")
 
-        ca_l.addWidget(tabs)
-        layout.addWidget(card_aiz)
+        ca_l.addWidget(tabs, 1)
+        layout.addWidget(card_aiz, 1)
 
         card_3p = QFrame()
         card_3p.setObjectName("card")
         c3_l = QVBoxLayout(card_3p)
-        c3_l.setContentsMargins(18, 16, 18, 16)
-        c3_l.setSpacing(8)
+        c3_l.setContentsMargins(18, 12, 18, 12)
+        c3_l.setSpacing(6)
         c3_hdr = QLabel(f"<b>{t('terms.third_party_title')}</b>")
         c3_hdr.setStyleSheet("background: transparent; border: none;")
         c3_l.addWidget(c3_hdr)
@@ -1388,10 +1416,9 @@ class SettingsView(QWidget):
         )
         lbl_3p = QLabel(third_party_items)
         lbl_3p.setWordWrap(True)
-        lbl_3p.setStyleSheet("line-height: 1.5; background: transparent; border: none;")
+        lbl_3p.setStyleSheet("line-height: 1.45; background: transparent; border: none; font-size: 12px;")
         c3_l.addWidget(lbl_3p)
         layout.addWidget(card_3p)
-        layout.addStretch()
         return w
 
     def _load_localized_terms(self) -> str:
@@ -1429,18 +1456,32 @@ class SettingsView(QWidget):
         hl = QHBoxLayout(hero)
         hl.setContentsMargins(20, 18, 20, 18)
         hl.setSpacing(16)
-        logo = QLabel()
+        self._egg_clicks = 0
+        logo_btn = QPushButton()
+        logo_btn.setObjectName("ghost_icon")
+        logo_btn.setFixedSize(68, 68)
+        logo_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         lp = ASSETS_DIR / "icon.png"
         if lp.exists():
-            logo.setPixmap(QPixmap(str(lp)).scaled(64, 64, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
-        hl.addWidget(logo)
+            logo_btn.setIcon(QIcon(QPixmap(str(lp)).scaled(60, 60, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)))
+            logo_btn.setIconSize(QSize(60, 60))
+        hl.addWidget(logo_btn)
         htxt = QVBoxLayout()
         htxt.addWidget(QLabel(f"<span style='font-size:18px;font-weight:700;'>{t('app.name')}</span>  •  <span style='color:{p['accent']};font-weight:700;'>v{APP_VERSION}</span>"))
-        sub = QLabel("Créé par Pinou007 avec l'assistance de l'IA  •  contact@pinou007.fr")
-        sub.setObjectName("muted")
-        sub.setWordWrap(True)
-        htxt.addWidget(sub)
+        self._credits_sub = QLabel("Créé par Pinou007 avec l'assistance de l'IA  •  contact@pinou007.fr")
+        self._credits_sub.setObjectName("muted")
+        self._credits_sub.setWordWrap(True)
+        htxt.addWidget(self._credits_sub)
         hl.addLayout(htxt, 1)
+
+        def _on_logo_egg() -> None:
+            self._egg_clicks += 1
+            if self._egg_clicks >= 5:
+                self._egg_clicks = 0
+                self._credits_sub.setText("✨ Easter Egg débloqué ! Merci d'utiliser Aizgere au quotidien — Pinou007 🧡")
+                self._credits_sub.setStyleSheet(f"color: {get_palette()['accent']}; font-weight: 600;")
+
+        logo_btn.clicked.connect(_on_logo_egg)
 
         btn_sup = QPushButton(t("footer.support"))
         btn_sup.setObjectName("primary")
@@ -1455,15 +1496,19 @@ class SettingsView(QWidget):
         sl.setContentsMargins(20, 14, 20, 14)
         sl.setSpacing(10)
         sl.addWidget(QLabel(f"<b>{t('credits.socials')}</b>"))
-        soc_btns = QGridLayout()
-        soc_btns.setSpacing(8)
+        soc_btns = QHBoxLayout()
+        soc_btns.setSpacing(6)
         self._credits_social_buttons: list[tuple[QPushButton, str]] = []
-        for idx, (icon_key, tip, url) in enumerate(SOCIAL_LINKS):
-            sb = QPushButton(tip)
+        self._credits_social_meta: list[tuple[QPushButton, str, str]] = []
+        for icon_key, tip, url in SOCIAL_LINKS:
+            sb = QPushButton("" if self._compact_mode else tip)
+            sb.setToolTip(tip)
             sb.setIcon(svg_icon(icon_key, p["text"], 15))
             sb.clicked.connect(lambda _, u=url, k=icon_key: (conversation_logger.log_event("UI", f"Credits social {k}"), webbrowser.open(u)))
             self._credits_social_buttons.append((sb, icon_key))
-            soc_btns.addWidget(sb, idx // 3, idx % 3)
+            self._credits_social_meta.append((sb, icon_key, tip))
+            soc_btns.addWidget(sb)
+        soc_btns.addStretch()
         soc_card_wrap = QWidget()
         soc_card_wrap.setLayout(soc_btns)
         sl.addWidget(soc_card_wrap)

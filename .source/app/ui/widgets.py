@@ -1980,8 +1980,13 @@ class ThemePickerWidget(QWidget):
         for key, btn in (("auto", self._btn_auto), ("light", self._btn_light), ("dark", self._btn_dark)):
             btn.setCheckable(True)
             btn.setMinimumHeight(30)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda _=False, m=key: self._on_mode_clicked(m))
             mode_row.addWidget(btn)
+        self._lbl_active = QLabel("")
+        self._lbl_active.setObjectName("muted")
+        self._lbl_active.setStyleSheet("font-size: 12px; padding-left: 6px;")
+        mode_row.addWidget(self._lbl_active)
         mode_row.addStretch()
         root.addLayout(mode_row)
 
@@ -2009,7 +2014,11 @@ class ThemePickerWidget(QWidget):
             item = self._grid.takeAt(0)
             if item and item.widget():
                 item.widget().hide()
-        cols = 10
+        if self._mode == "auto":
+            self._swatch_wrap.hide()
+            return
+        self._swatch_wrap.show()
+        cols = 5
         idx = 0
         for key, _label, _hex_col, is_dark in get_theme_swatches():
             if self._mode == "light" and is_dark:
@@ -2074,14 +2083,19 @@ class ThemePickerWidget(QWidget):
                     f"border-radius: 6px; padding: 4px 14px; }}"
                     f"QPushButton:hover {{ border-color: {p['accent']}; }}"
                 )
-        for key, _label, hex_col, _is_dark in get_theme_swatches():
+        active_label = "Système (Auto)"
+        for key, label, hex_col, _is_dark in get_theme_swatches():
             btn = self._swatch_btns.get(key)
             if btn is None:
                 continue
             selected = key == self._current_theme
+            if selected:
+                active_label = label
             border_col = p["accent"] if selected else p["border"]
-            bw = "2.5px" if selected else "1.5px"
+            bw = "3px" if selected else "1.5px"
             btn.setStyleSheet(
-                f"QPushButton {{ background-color: {hex_col}; border: {bw} solid {border_col}; border-radius: 13px; }}"
+                f"QPushButton {{ background-color: {hex_col}; border: {bw} solid {border_col}; border-radius: 13px; color: {p['accent']}; font-weight: 800; }}"
                 f"QPushButton:hover {{ border: 2px solid {p['accent']}; }}"
             )
+            btn.setText("✓" if selected else "")
+        self._lbl_active.setText(active_label)
