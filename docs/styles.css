@@ -135,9 +135,9 @@ nav.main-nav a.nav-dl:hover { background: var(--accent-hover); }
 }
 
 /* Generous Sections */
-.section { padding: 88px 0; }
-.section-title { font-size: 28px; font-weight: 800; margin-bottom: 10px; letter-spacing: -0.015em; }
-.section-sub { color: var(--muted); font-size: 16px; margin-bottom: 38px; max-width: 640px; }
+.section { padding: 112px 0; }
+.section-title { font-size: 28px; font-weight: 800; margin-bottom: 12px; letter-spacing: -0.015em; }
+.section-sub { color: var(--muted); font-size: 16px; margin-bottom: 44px; max-width: 640px; }
 
 .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 26px; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 26px; }
@@ -156,10 +156,10 @@ nav.main-nav a.nav-dl:hover { background: var(--accent-hover); }
 .card p, .card li { font-size: 14px; color: var(--muted); }
 .card ul { padding-left: 18px; display: grid; gap: 6px; margin-top: 8px; }
 
-.shot-wide { width: 100%; border-radius: 14px; border: 1px solid var(--border); box-shadow: var(--shadow); margin-top: 38px; }
+.shot-wide { width: 100%; border-radius: 14px; border: 1px solid var(--border); box-shadow: var(--shadow); margin-top: 54px; }
 
 .bottom-cta {
-  margin: 48px 0 90px; padding: 58px 32px; text-align: center;
+  margin: 56px 0 100px; padding: 62px 32px; text-align: center;
   background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
 }
 .bottom-cta h2 { font-size: 28px; font-weight: 800; margin-bottom: 12px; }

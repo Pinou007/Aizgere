@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://aizgere.pinou007.fr/sitemap.xml

@@ -513,10 +513,9 @@ class _InstallWorker(QThread):
                 for idx, m in enumerate(members, 1):
                     zf.extract(m, self.dest_dir)
                     total_size_kb += max(1, m.file_size // 1024)
-                    # Deliberate gentle throttle (8ms) so low-spec PCs never freeze or spike CPU/disk
-                    time.sleep(0.008)
-                    if idx % 10 == 0 or idx == total:
+                    if idx % 40 == 0 or idx == total:
                         self.progress.emit(42 + int(36 * idx / total), f"Extraction ({idx}/{total})...")
+                        time.sleep(0.001)
 
             if self.source_mode == "online" and (self.dest_dir / "_download_pkg.zip").exists():
                 (self.dest_dir / "_download_pkg.zip").unlink(missing_ok=True)
