@@ -105,3 +105,20 @@ Toute installation, exécution ou utilisation du Logiciel vaut acceptation plein
 ## ARTICLE 8 — DROIT APPLICABLE ET JURIDICTION COMPÉTENTE
 
 Les présentes CGU sont soumises au droit français. En cas de différend relatif à leur interprétation ou leur exécution, les parties s'efforceront de rechercher une solution amiable préalable via `contact@pinou007.fr`. À défaut d'accord amiable, et sous réserve des dispositions impératives protectrices applicables aux consommateurs au sein de l'Union européenne, tout litige relèvera des juridictions françaises compétentes.
+
+---
+
+## ARTICLE 9 — SÉCURITÉ, ISOLATION PORTABLE ET AUDITABILITÉ
+
+9.1. **Transparence du code source** : L'intégralité du code source d'Aizgere est publiée à des fins d'inspection et de vérification. Aucun module caché de télémétrie, de minage ou de prise de contrôle à distance n'est présent dans le Logiciel.
+
+9.2. **Journalisation locale** : Toutes les actions exécutées (clics, appels CLI, erreurs) peuvent être consultées en toute transparence dans `AizgereData/logs/last_logs.log` et les fichiers datés `YYYY-MM-DD.log`. L'utilisateur peut désactiver ou purger ces journaux à tout moment.
+
+9.3. **Recommandations de sécurité** : L'utilisateur doit veiller à maintenir son système d'exploitation à jour, à protéger l'accès physique et logique de sa session Windows/Linux/macOS, et à ne jamais accorder les droits administrateur au Logiciel s'il n'en a pas l'utilité explicite.
+
+---
+
+## ARTICLE 10 — DURÉE, RÉSILIATION ET EFFETS DE LA DÉSINSTALLATION
+
+Les présentes CGU s'appliquent pendant toute la durée d'utilisation du Logiciel. L'utilisateur peut y mettre fin à tout moment en désinstallant le Logiciel via l'assistant intégré (`Aizgere-Uninstall.exe`) et en choisissant de supprimer le répertoire `AizgereData/`, ce qui entraîne l'effacement définitif de l'ensemble de ses préférences, journaux et historiques locaux.
+

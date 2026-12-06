@@ -2,6 +2,7 @@
   "ar": {
     "_native": "العربية",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -28,6 +29,7 @@
   "bg": {
     "_native": "Български",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -54,6 +56,7 @@
   "bn": {
     "_native": "বাংলা",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -80,6 +83,7 @@
   "ca": {
     "_native": "Català",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -106,6 +110,7 @@
   "cs": {
     "_native": "Čeština",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -132,6 +137,7 @@
   "da": {
     "_native": "Dansk",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -158,6 +164,7 @@
   "de": {
     "_native": "Deutsch",
     "nav_home": "Start",
+    "nav_features": "Funktionen",
     "nav_docs": "Dokumentation",
     "nav_dl": "Herunterladen",
     "hero_title": "Aizgere",
@@ -184,6 +191,7 @@
   "el": {
     "_native": "Ελληνικά",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -210,6 +218,7 @@
   "en": {
     "_native": "English",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -236,6 +245,7 @@
   "es": {
     "_native": "Español",
     "nav_home": "Inicio",
+    "nav_features": "Funciones",
     "nav_docs": "Documentación",
     "nav_dl": "Descargar",
     "hero_title": "Aizgere",
@@ -262,6 +272,7 @@
   "fa": {
     "_native": "فارسی",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -288,6 +299,7 @@
   "fi": {
     "_native": "Suomi",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -314,6 +326,7 @@
   "fr": {
     "_native": "Français",
     "nav_home": "Accueil",
+    "nav_features": "Fonctionnalités",
     "nav_docs": "Documentation",
     "nav_dl": "Télécharger",
     "hero_title": "Aizgere",
@@ -340,6 +353,7 @@
   "he": {
     "_native": "עברית",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -366,6 +380,7 @@
   "hi": {
     "_native": "हिन्दी",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -392,6 +407,7 @@
   "hr": {
     "_native": "Hrvatski",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -418,6 +434,7 @@
   "hu": {
     "_native": "Magyar",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -444,6 +461,7 @@
   "id": {
     "_native": "Bahasa Indonesia",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -470,11 +488,12 @@
   "it": {
     "_native": "Italiano",
     "nav_home": "Home",
-    "nav_docs": "Docs",
-    "nav_dl": "Download",
+    "nav_features": "Funzioni",
+    "nav_docs": "Documentazione",
+    "nav_dl": "Scarica",
     "hero_title": "Aizgere",
     "hero_sub": "Speak or type naturally. Aizgere connects locally to Google Antigravity and Claude Code to execute real desktop actions with zero telemetry.",
-    "btn_start_dl": "Start Downloading",
+    "btn_start_dl": "Scarica ora",
     "btn_read_docs": "Documentation",
     "adv_title": "Three core advantages",
     "adv_sub": "Simple, fast, and built to stay out of your way.",
@@ -496,6 +515,7 @@
   "ja": {
     "_native": "日本語",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -522,6 +542,7 @@
   "ko": {
     "_native": "한국어",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -548,6 +569,7 @@
   "lt": {
     "_native": "Lietuvių",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -574,6 +596,7 @@
   "lv": {
     "_native": "Latviešu",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -600,6 +623,7 @@
   "mr": {
     "_native": "मराठी",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -626,6 +650,7 @@
   "ms": {
     "_native": "Bahasa Melayu",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -652,6 +677,7 @@
   "nl": {
     "_native": "Nederlands",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -678,6 +704,7 @@
   "no": {
     "_native": "Norsk",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -704,6 +731,7 @@
   "pl": {
     "_native": "Polski",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -729,12 +757,13 @@
   },
   "pt": {
     "_native": "Português",
-    "nav_home": "Home",
-    "nav_docs": "Docs",
-    "nav_dl": "Download",
+    "nav_home": "Início",
+    "nav_features": "Recursos",
+    "nav_docs": "Documentação",
+    "nav_dl": "Baixar",
     "hero_title": "Aizgere",
     "hero_sub": "Speak or type naturally. Aizgere connects locally to Google Antigravity and Claude Code to execute real desktop actions with zero telemetry.",
-    "btn_start_dl": "Start Downloading",
+    "btn_start_dl": "Começar a baixar",
     "btn_read_docs": "Documentation",
     "adv_title": "Three core advantages",
     "adv_sub": "Simple, fast, and built to stay out of your way.",
@@ -756,6 +785,7 @@
   "ro": {
     "_native": "Română",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -782,6 +812,7 @@
   "ru": {
     "_native": "Русский",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -808,6 +839,7 @@
   "sk": {
     "_native": "Slovenčina",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -834,6 +866,7 @@
   "sl": {
     "_native": "Slovenščina",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -860,6 +893,7 @@
   "sr": {
     "_native": "Српски",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -886,6 +920,7 @@
   "sv": {
     "_native": "Svenska",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -912,6 +947,7 @@
   "sw": {
     "_native": "Kiswahili",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -938,6 +974,7 @@
   "ta": {
     "_native": "தமிழ்",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -964,6 +1001,7 @@
   "te": {
     "_native": "తెలుగు",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -990,6 +1028,7 @@
   "th": {
     "_native": "ไทย",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -1016,6 +1055,7 @@
   "tr": {
     "_native": "Türkçe",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -1042,6 +1082,7 @@
   "uk": {
     "_native": "Українська",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -1068,6 +1109,7 @@
   "ur": {
     "_native": "اردو",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -1094,6 +1136,7 @@
   "vi": {
     "_native": "Tiếng Việt",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",
@@ -1120,6 +1163,7 @@
   "zh": {
     "_native": "中文",
     "nav_home": "Home",
+    "nav_features": "Features",
     "nav_docs": "Docs",
     "nav_dl": "Download",
     "hero_title": "Aizgere",

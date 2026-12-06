@@ -426,15 +426,23 @@ def _transcribe_google_sync(audio_array, language: Optional[str]) -> str:
     import soundfile as sf
     import speech_recognition as sr
 
+    padded = np.pad(np.clip(audio_array, -1.0, 1.0), (4000, 4000), mode="constant")
     buf = io.BytesIO()
-    sf.write(buf, np.clip(audio_array, -1.0, 1.0), 16000, format="WAV", subtype="PCM_16")
+    sf.write(buf, padded, 16000, format="WAV", subtype="PCM_16")
     buf.seek(0)
 
     recognizer = sr.Recognizer()
     with sr.AudioFile(buf) as source:
         audio_data = recognizer.record(source)
 
-    lang_map = {"fr": "fr-FR", "en": "en-US", "es": "es-ES", "de": "de-DE", "it": "it-IT", "pt": "pt-BR"}
+    lang_map = {
+        "fr": "fr-FR", "en": "en-US", "es": "es-ES", "de": "de-DE", "it": "it-IT",
+        "pt": "pt-BR", "zh": "zh-CN", "ja": "ja-JP", "ko": "ko-KR", "ru": "ru-RU",
+        "ar": "ar-SA", "nl": "nl-NL", "pl": "pl-PL", "tr": "tr-TR", "uk": "uk-UA",
+        "hi": "hi-IN", "sv": "sv-SE", "da": "da-DK", "fi": "fi-FI", "no": "nb-NO",
+        "cs": "cs-CZ", "ro": "ro-RO", "hu": "hu-HU", "el": "el-GR", "he": "he-IL",
+        "th": "th-TH", "vi": "vi-VN", "id": "id-ID", "ms": "ms-MY",
+    }
     lang_code = lang_map.get((language or "fr").lower(), language or "fr-FR")
     try:
         return recognizer.recognize_google(audio_data, language=lang_code).strip()

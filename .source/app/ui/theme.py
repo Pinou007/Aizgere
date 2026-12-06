@@ -1145,6 +1145,40 @@ def build_stylesheet() -> str:
         border: 4px solid {p['accent']};
         background-color: #FFFFFF;
     }}
+    QTabWidget::pane {{
+        background-color: {p['surface']};
+        border: 1px solid {p['border']};
+        border-radius: 8px;
+        top: -1px;
+    }}
+    QTabBar::tab {{
+        background-color: {p['surface_alt']};
+        color: {p['text_muted']};
+        border: 1px solid {p['border']};
+        border-bottom: none;
+        padding: 7px 14px;
+        margin-right: 3px;
+        border-top-left-radius: 6px;
+        border-top-right-radius: 6px;
+        font-weight: 600;
+    }}
+    QTabBar::tab:selected {{
+        background-color: {p['surface']};
+        color: {p['text']};
+        border-color: {p['border']};
+    }}
+    QTabBar::tab:hover:!selected {{
+        color: {p['accent']};
+    }}
+    QTextBrowser, QPlainTextEdit {{
+        background-color: {p['surface']};
+        color: {p['text']};
+        border: 1px solid {p['border']};
+        border-radius: 6px;
+        padding: 8px;
+        selection-background-color: {p['accent']};
+        selection-color: #FFFFFF;
+    }}
     QSlider::groove:horizontal {{
         height: 5px;
         background: {p['border']};

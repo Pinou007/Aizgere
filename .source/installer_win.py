@@ -707,23 +707,33 @@ class _MaintWorker(QThread):
             except Exception:
                 pass
             for root_hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
-                try:
-                    winreg.DeleteKey(root_hive, UNINSTALL_REG_KEY)
-                except Exception:
-                    pass
+                for key_p in (UNINSTALL_REG_KEY, rf"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{APP_NAME}"):
+                    try:
+                        winreg.DeleteKey(root_hive, key_p)
+                    except Exception:
+                        pass
+            time.sleep(0.15)
 
             if self.mode == "uninst_all":
                 if self.remove_agy:
                     self.progress.emit(45, "Désinstallation de Google Antigravity CLI...")
-                    subprocess.run(["winget", "uninstall", "--id", "Google.Antigravity", "-e"], creationflags=flags, check=False)
+                    subprocess.run(["winget", "uninstall", "--id", "Google.Antigravity", "-e", "--silent"], creationflags=flags, check=False)
                 if self.remove_claude and shutil.which("npm"):
                     self.progress.emit(60, "Désinstallation de Claude Code CLI...")
                     subprocess.run(["npm", "uninstall", "-g", "@anthropic-ai/claude-code"], creationflags=flags, shell=True, check=False)
 
-            self.progress.emit(75, "Nettoyage des fichiers du programme...")
+            self.progress.emit(70, "Nettoyage complet des fichiers du programme...")
             delete_data = self.mode in ("uninst_data", "uninst_all")
-            if self.install_dir.exists():
-                items = list(self.install_dir.iterdir())
+            target_dirs = {self.install_dir}
+            pf_dir = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / APP_NAME
+            la_dir = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / APP_NAME
+            for d in (pf_dir, la_dir):
+                if d.exists():
+                    target_dirs.add(d)
+            for tdir in target_dirs:
+                if not tdir.exists():
+                    continue
+                items = list(tdir.iterdir())
                 total_it = max(1, len(items))
                 for idx, item in enumerate(items, 1):
                     if item.name == "AizgereData" and not delete_data:
@@ -737,14 +747,13 @@ class _MaintWorker(QThread):
                             item.unlink(missing_ok=True)
                     except Exception:
                         pass
-                    time.sleep(0.06)  # Deliberate gentle uninstall pace
-                    self.progress.emit(75 + int(22 * idx / total_it), f"Suppression ({idx}/{total_it})...")
-                # Schedule deferred removal of Aizgere-Uninstall.exe itself after exit
-                self_exe = self.install_dir / "Aizgere-Uninstall.exe"
+                    time.sleep(0.08)
+                    self.progress.emit(70 + int(27 * idx / total_it), f"Suppression ({idx}/{total_it})...")
+                self_exe = tdir / "Aizgere-Uninstall.exe"
                 if self_exe.exists():
                     cmd = f'ping 127.0.0.1 -n 3 >nul & del /f /q "{self_exe}"'
                     if delete_data:
-                        cmd += f' & rmdir /s /q "{self.install_dir}"'
+                        cmd += f' & rmdir /s /q "{tdir}"'
                     subprocess.Popen(["cmd", "/c", cmd], creationflags=flags)
 
             self.progress.emit(100, "Désinstallation terminée.")
@@ -808,9 +817,12 @@ class InstallerWindow(QWidget):
         else:
             self._build_installer_ui()
             self._retranslate()
-            self._gh_checker = _GitHubReleaseChecker()
-            self._gh_checker.checked.connect(self._on_gh_checked)
-            self._gh_checker.start()
+            QTimer.singleShot(200, self._start_gh_check_async)
+
+    def _start_gh_check_async(self) -> None:
+        self._gh_checker = _GitHubReleaseChecker()
+        self._gh_checker.checked.connect(self._on_gh_checked)
+        self._gh_checker.start()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -1109,28 +1121,81 @@ class InstallerWindow(QWidget):
     # ------------------------------------------------------------------
 
     def _build_maintenance_ui(self) -> None:
+        from PyQt6.QtCore import QByteArray
+        from PyQt6.QtGui import QPainter
+        from PyQt6.QtSvg import QSvgRenderer
+
         self.setWindowTitle(self._tr("maint_title"))
-        p = QWidget()
-        l = QVBoxLayout(p)
-        l.setSpacing(10)
-        hdr = QLabel(f"<b style='font-size:17px;'>{self._tr('maint_header')}</b>")
-        l.addWidget(hdr)
-        l.addWidget(QLabel(self._tr("maint_desc")))
+        self._maint_action = "uninstall"
 
-        self.grp = QButtonGroup(self)
-        self.m_repair = QRadioButton("1. Réparer Aizgere / CLI / Données")
-        self.m_update = QRadioButton("2. Mettre à jour Aizgere (dernière version GitHub)")
-        self.m_uninstall = QRadioButton("3. Désinstaller Aizgere")
-        for idx, rb in enumerate((self.m_repair, self.m_update, self.m_uninstall)):
-            self.grp.addButton(rb, idx)
-            l.addWidget(rb)
+        def _picto(svg_body: str, color: str = "#F97316", sz: int = 28) -> QIcon:
+            svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{svg_body}</svg>'
+            ren = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+            pm = QPixmap(sz, sz)
+            pm.fill(Qt.GlobalColor.transparent)
+            pt = QPainter(pm)
+            ren.render(pt)
+            pt.end()
+            return QIcon(pm)
 
-        # Sub-card: Repair options
+        # Maint Page 0: 3 Sleek Clickable Section Cards with Pictograms
+        m0 = QWidget()
+        l0 = QVBoxLayout(m0)
+        l0.setSpacing(12)
+        l0.addWidget(QLabel(f"<b style='font-size:19px;'>{self._tr('maint_header')}</b>"))
+        desc0 = QLabel(self._tr("maint_desc"))
+        desc0.setStyleSheet("color:#A1A1AA;")
+        l0.addWidget(desc0)
+        l0.addSpacing(6)
+
+        cards_cfg = [
+            (
+                "repair",
+                "Réparer / Réinstaller",
+                "Supprimer les données, réinstaller Aizgere, Antigravity CLI ou Claude Code.",
+                '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+            ),
+            (
+                "update",
+                "Mettre à jour",
+                "Télécharger et installer la dernière version disponible sur GitHub.",
+                '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+            ),
+            (
+                "uninstall",
+                "Désinstaller Aizgere",
+                "Supprimer le programme proprement (avec choix pour vos données et CLI).",
+                '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+            ),
+        ]
+        for key, title, sub, svg_path in cards_cfg:
+            btn = QPushButton(f"  {title}\n  {sub}")
+            btn.setIcon(_picto(svg_path))
+            btn.setIconSize(btn.iconSize() * 1.4 if not btn.iconSize().isEmpty() else QPixmap(26, 26).size())
+            btn.setMinimumHeight(76)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setStyleSheet(
+                "QPushButton { text-align: left; padding: 14px 18px; background-color: #18181D; border: 1px solid #2A2A34; border-radius: 12px; font-size: 13px; }"
+                "QPushButton:hover { border-color: #F97316; background-color: #1E1E26; }"
+            )
+            btn.clicked.connect(lambda _=False, k=key: self._enter_maint_step2(k))
+            l0.addWidget(btn)
+        l0.addStretch()
+        self.stack.addWidget(m0)
+
+        # Maint Page 1: Sub-options + Execute
+        m1 = QWidget()
+        l1 = QVBoxLayout(m1)
+        l1.setSpacing(12)
+        self.lbl_m1_title = QLabel()
+        self.lbl_m1_title.setStyleSheet("font-size: 17px; font-weight: 700;")
+        l1.addWidget(self.lbl_m1_title)
+
         self.repair_card = QFrame()
         self.repair_card.setObjectName("card")
         rc_l = QVBoxLayout(self.repair_card)
-        rc_l.setContentsMargins(14, 10, 14, 10)
-        rc_l.setSpacing(6)
+        rc_l.setContentsMargins(16, 12, 16, 12)
+        rc_l.setSpacing(8)
         self.rep_grp = QButtonGroup(self)
         self.r_reinstall_wipe = QRadioButton("Réinstaller Aizgere (supprimer les données locales)")
         self.r_wipe_only = QRadioButton("Supprimer uniquement toutes les données (AizgereData)")
@@ -1140,54 +1205,62 @@ class InstallerWindow(QWidget):
         for idx, rb in enumerate((self.r_reinstall_wipe, self.r_wipe_only, self.r_reinstall_agy, self.r_reinstall_claude)):
             self.rep_grp.addButton(rb, idx)
             rc_l.addWidget(rb)
-        l.addWidget(self.repair_card)
+        l1.addWidget(self.repair_card)
 
-        # Sub-card: Uninstall options
         self.uninst_card = QFrame()
         self.uninst_card.setObjectName("card")
         uc_l = QVBoxLayout(self.uninst_card)
-        uc_l.setContentsMargins(14, 10, 14, 10)
-        uc_l.setSpacing(6)
-        self.chk_keep_data = QCheckBox("Conserver mes données locales (AizgereData)")
-        self.chk_keep_data.setChecked(True)
-        self.chk_rm_agy = QCheckBox(self._tr("chk_rm_agy"))
-        self.chk_rm_claude = QCheckBox(self._tr("chk_rm_claude"))
+        uc_l.setContentsMargins(16, 12, 16, 12)
+        uc_l.setSpacing(8)
+        self.chk_keep_data = _AndroidToggle("Conserver mes données locales (AizgereData)", checked=True)
+        self.chk_rm_agy = _AndroidToggle(self._tr("chk_rm_agy"), checked=False)
+        self.chk_rm_claude = _AndroidToggle(self._tr("chk_rm_claude"), checked=False)
         uc_l.addWidget(self.chk_keep_data)
         uc_l.addWidget(self.chk_rm_agy)
         uc_l.addWidget(self.chk_rm_claude)
-        l.addWidget(self.uninst_card)
+        l1.addWidget(self.uninst_card)
 
-        def _sync_cards() -> None:
-            self.repair_card.setVisible(self.m_repair.isChecked())
-            self.uninst_card.setVisible(self.m_uninstall.isChecked())
+        self.update_card = QFrame()
+        self.update_card.setObjectName("card")
+        up_l = QVBoxLayout(self.update_card)
+        up_l.setContentsMargins(16, 14, 16, 14)
+        up_l.addWidget(QLabel("Télécharger et appliquer la dernière version GitHub d'Aizgere sans perdre vos paramètres."))
+        l1.addWidget(self.update_card)
 
-        for rb in (self.m_repair, self.m_update, self.m_uninstall):
-            rb.toggled.connect(_sync_cards)
-
-        if self._maint_mode == "repair":
-            self.m_repair.setChecked(True)
-        else:
-            self.m_uninstall.setChecked(True)
-        _sync_cards()
-
-        self.m_prog = QProgressBar()
         self.m_status = QLabel("")
-        l.addWidget(self.m_status)
-        l.addWidget(self.m_prog)
-        l.addStretch()
+        self.m_prog = QProgressBar()
+        l1.addWidget(self.m_status)
+        l1.addWidget(self.m_prog)
+        l1.addStretch()
 
         brow = QHBoxLayout()
+        self.btn_m_back = QPushButton(self._tr("btn_back"))
+        self.btn_m_back.clicked.connect(lambda: self.stack.setCurrentIndex(0))
+        brow.addWidget(self.btn_m_back)
         brow.addStretch()
         self.btn_exec = QPushButton(self._tr("btn_execute"))
         self.btn_exec.setObjectName("primary")
         self.btn_exec.clicked.connect(self._run_maintenance)
         brow.addWidget(self.btn_exec)
-        l.addLayout(brow)
-        self.stack.addWidget(p)
+        l1.addLayout(brow)
+        self.stack.addWidget(m1)
+
+    def _enter_maint_step2(self, action_key: str) -> None:
+        self._maint_action = action_key
+        titles = {
+            "repair": "Options de réparation",
+            "update": "Mise à jour d'Aizgere",
+            "uninstall": "Options de désinstallation",
+        }
+        self.lbl_m1_title.setText(titles.get(action_key, ""))
+        self.repair_card.setVisible(action_key == "repair")
+        self.uninst_card.setVisible(action_key == "uninstall")
+        self.update_card.setVisible(action_key == "update")
+        self.stack.setCurrentIndex(1)
 
     def _run_maintenance(self) -> None:
         install_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / APP_NAME
-        if self.m_repair.isChecked():
+        if self._maint_action == "repair":
             if self.r_wipe_only.isChecked():
                 mode = "wipe_data"
             elif self.r_reinstall_agy.isChecked():
@@ -1196,7 +1269,7 @@ class InstallerWindow(QWidget):
                 mode = "reinstall_claude"
             else:
                 mode = "repair_wipe"
-        elif self.m_update.isChecked():
+        elif self._maint_action == "update":
             mode = "update"
         else:
             if self.chk_rm_agy.isChecked() or self.chk_rm_claude.isChecked():
@@ -1207,6 +1280,7 @@ class InstallerWindow(QWidget):
                 mode = "uninst_keep"
 
         self.btn_exec.setEnabled(False)
+        self.btn_m_back.setEnabled(False)
         self._mworker = _MaintWorker(install_dir, mode, self.chk_rm_agy.isChecked(), self.chk_rm_claude.isChecked())
         self._mworker.progress.connect(lambda pct, msg: (self.m_prog.setValue(pct), self.m_status.setText(msg)))
         self._mworker.done.connect(self._on_maint_done)
@@ -1296,11 +1370,6 @@ def _detect_existing_install() -> bool:
                     return True
         except Exception:
             pass
-    for p in (
-        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / APP_NAME / f"{APP_NAME}.exe",
-    ):
-        if p.is_file():
-            return True
     return False
 
 

@@ -54,10 +54,10 @@ CLI_CANDIDATE_PATHS: dict[str, list[Path]] = {
 }
 
 CLI_INSTALL_COMMANDS: dict[str, str] = {
-    "antigravity": "winget install --id Google.Antigravity -e --accept-source-agreements --accept-package-agreements",
-    "claude": "npm install -g @anthropic-ai/claude-code",
+    "antigravity": "winget install --id Google.Antigravity -e --silent --accept-source-agreements --accept-package-agreements",
+    "claude": "npm install -g @anthropic-ai/claude-code --no-audit --no-fund",
     "ollama": (
-        "winget install --id Ollama.Ollama -e --accept-source-agreements --accept-package-agreements"
+        "winget install --id Ollama.Ollama -e --silent --accept-source-agreements --accept-package-agreements"
         if sys.platform == "win32"
         else "curl -fsSL https://ollama.com/install.sh | sh"
     ),
@@ -385,14 +385,16 @@ def start_silent_installer(backend: str) -> Optional[subprocess.Popen]:
         if sys.platform == "win32":
             return subprocess.Popen(
                 ["cmd", "/c", install_cmd],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 creationflags=_no_window_flags(),
             )
         return subprocess.Popen(
             ["bash", "-lc", install_cmd],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
     except Exception as e:

@@ -8,26 +8,31 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="mobile-banner">Desktop application — available for Windows, Linux, and macOS computers.</div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/icon.png" alt="Aizgere" />
+        <span>Aizgere</span>
+      </a>
+      <button id="burger-btn" class="burger-btn" type="button" aria-label="Menu">
+        <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <nav id="main-nav" class="main-nav">
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="index.html#features" data-i18n="nav_features">Features</a>
+        <a href="docs.html" data-i18n="nav_docs">Docs</a>
+        <a href="download.html" class="nav-dl" data-i18n="nav_dl">Download</a>
+      </nav>
+    </div>
+  </header>
+
   <div class="page-wrap">
     <div class="container">
-      <header>
-        <a class="brand" href="index.html">
-          <img src="assets/icon.png" alt="Aizgere" />
-          <span>Aizgere</span>
-        </a>
-        <nav>
-          <a href="index.html" data-i18n="nav_home">Home</a>
-          <a href="docs.html" data-i18n="nav_docs">Docs</a>
-          <a href="download.html" class="nav-dl" data-i18n="nav_dl">Download</a>
-        </nav>
-      </header>
-
-      <section class="section" style="text-align:center; padding: 72px 0;">
-        <img class="hero-logo" src="assets/icon.png" alt="Aizgere" />
-        <h1 class="section-title" style="font-size:38px;">We're sorry to see you go</h1>
-        <p class="section-sub" style="margin: 12px auto 32px;">Aizgere has been removed from your computer. New updates arrive fast — you're always welcome back anytime.</p>
-        <img class="shot-wide" style="max-width:680px; margin: 0 auto 32px;" src="assets/preview_chat_dark.png" data-dark-src="assets/preview_chat_dark.png" data-light-src="assets/preview_chat_light.png" alt="Aizgere Preview" />
+      <section class="section" style="text-align:center; padding: 76px 0;">
+        <img class="hero-logo shake-logo" src="assets/icon.png" alt="Aizgere" />
+        <h1 class="section-title" style="font-size:38px;">Wait — you uninstalled Aizgere!</h1>
+        <p class="section-sub" style="margin: 12px auto 34px;">We're sad to see you go. New updates drop fast — reinstall anytime in one click.</p>
+        <img class="shot-wide" style="max-width:540px; margin: 0 auto 34px;" src="assets/preview_chat_dark.png" data-dark-src="assets/preview_chat_dark.png" data-light-src="assets/preview_chat_light.png" alt="Aizgere Preview" />
         <div class="cta-row" style="justify-content:center;">
           <a class="btn btn-primary" href="download.html">Reinstall Aizgere v2.2.0</a>
           <a class="btn" href="https://github.com/Pinou007/Aizgere/issues/new" target="_blank" rel="noopener">Tell Us What Went Wrong</a>
@@ -53,14 +58,10 @@
         <a href="https://www.instagram.com/pinou007/" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24"><path d="M7 2C4.24 2 2 4.24 2 7v10c0 2.76 2.24 5 5 5h10c2.76 0 5-2.24 5-5V7c0-2.76-2.24-5-5-5H7zm10 2a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h10zm-5 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm5.5-2.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg></a>
       </div>
       <div class="footer-controls">
-        <div class="ctrl-pill">
+        <button id="theme-btn" class="ctrl-pill" type="button" title="Switch Theme">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/></svg>
-          <select id="theme-select" aria-label="Theme">
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </div>
+          <span id="theme-label">System</span>
+        </button>
         <div class="ctrl-pill">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
           <select id="lang-select" aria-label="Language"></select>
@@ -68,6 +69,7 @@
       </div>
     </div>
   </footer>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

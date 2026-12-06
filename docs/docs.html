@@ -8,97 +8,132 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="mobile-banner">Desktop application — available for Windows, Linux, and macOS computers.</div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/icon.png" alt="Aizgere" />
+        <span>Aizgere</span>
+      </a>
+      <button id="burger-btn" class="burger-btn" type="button" aria-label="Menu">
+        <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <nav id="main-nav" class="main-nav">
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="index.html#features" data-i18n="nav_features">Features</a>
+        <a href="docs.html" class="active" data-i18n="nav_docs">Docs</a>
+        <a href="download.html" class="nav-dl" data-i18n="nav_dl">Download</a>
+      </nav>
+    </div>
+  </header>
+
   <div class="page-wrap">
     <div class="container">
-      <header>
-        <a class="brand" href="index.html">
-          <img src="assets/icon.png" alt="Aizgere" />
-          <span>Aizgere</span>
-        </a>
-        <nav>
-          <a href="index.html" data-i18n="nav_home">Home</a>
-          <a href="docs.html" class="active" data-i18n="nav_docs">Docs</a>
-          <a href="download.html" class="nav-dl" data-i18n="nav_dl">Download</a>
-        </nav>
-      </header>
-
       <div class="docs-layout">
         <aside class="docs-sidebar">
           <details open>
-            <summary>Getting Started</summary>
+            <summary>
+              <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+              Getting Started
+            </summary>
             <a href="#install-app">Installing Aizgere</a>
             <a href="#install-agy">Installing Antigravity CLI</a>
             <a href="#install-claude">Installing Claude Code</a>
           </details>
           <details open>
-            <summary>Voice &amp; Speech</summary>
+            <summary>
+              <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+              Voice &amp; Speech
+            </summary>
             <a href="#stt">Speech-to-Text (STT)</a>
             <a href="#tts">Text-to-Speech (TTS)</a>
             <a href="#hud">Floating Voice HUD</a>
           </details>
           <details open>
-            <summary>Settings &amp; Workspace</summary>
+            <summary>
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4"/></svg>
+              Settings &amp; Workspace
+            </summary>
             <a href="#general">General &amp; Permissions</a>
             <a href="#appearance">Appearance &amp; Themes</a>
-            <a href="#shortcuts">Keyboard Shortcuts</a>
-            <a href="#history-logs">History &amp; Dated Logs</a>
+            <a href="#shortcuts">Shortcuts &amp; History</a>
+          </details>
+          <details open>
+            <summary>
+              <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              Architecture &amp; Dev
+            </summary>
+            <a href="#dev-stack">Tech Stack &amp; Modules</a>
+            <a href="#dev-build">Building from Source</a>
           </details>
         </aside>
 
         <main class="docs-content">
           <section id="install-app">
             <h2>Installing Aizgere</h2>
-            <p>Download <code>Aizgere-Setup-2.2.0.exe</code> from the Download page, pick your language, choose your install folder, and accept the GDPR terms. All user data stays inside <code>AizgereData/</code>.</p>
+            <p>Download <code>Aizgere-Setup-2.2.0.exe</code> (or the standalone <code>Aizgere-Portable-2.2.0.exe</code>) from the Download page. All user config, profiles, logs, and session folders stay inside <code>AizgereData/</code>.</p>
           </section>
 
           <section id="install-agy">
             <h2>Installing Google Antigravity CLI (agy)</h2>
-            <p>Aizgere connects directly to Google Antigravity CLI for Gemini models and autonomous OS actions.</p>
-            <pre>winget install Google.Antigravity</pre>
-            <p>Then open <strong>Settings → AI Connection</strong>, click <strong>Open CLI Login</strong>, sign in with Google, and click <strong>Validate Connection</strong>.</p>
+            <p>Aizgere connects to Google Antigravity CLI for Gemini models and autonomous OS actions. Install via Winget:</p>
+            <pre>winget install --id Google.Antigravity -e --silent --accept-source-agreements --accept-package-agreements</pre>
+            <p>Open <strong>Settings → AI Connection</strong>, click <strong>Open CLI Login</strong>, authenticate in your browser, and click <strong>Validate Connection</strong>.</p>
           </section>
 
           <section id="install-claude">
             <h2>Installing Anthropic Claude Code (claude)</h2>
-            <p>To use Claude Haiku, Sonnet, or Opus models with Aizgere, install Claude Code globally via Node.js:</p>
+            <p>Install Claude Code globally with Node.js / npm:</p>
             <pre>npm install -g @anthropic-ai/claude-code</pre>
-            <p>Run <code>claude</code> once in your terminal or use the <strong>AI Connection</strong> panel to authenticate.</p>
+            <p>Authenticate once via <strong>Settings → AI Connection</strong> or by running <code>claude</code> in a terminal.</p>
           </section>
 
           <section id="stt">
-            <h2>Speech-to-Text (STT)</h2>
-            <p>Supports Google Speech Recognition (default), local <code>faster-whisper</code>, and offline Windows Speech. A 0.42s pre-speech ring buffer and vectorized noise filter prevent clipped first syllables.</p>
+            <h2>Speech-to-Text (STT) Pipeline</h2>
+            <p>Audio is captured via PortAudio (<code>sounddevice</code>) using a 0.42s pre-speech ring buffer and hangover hysteresis so leading syllables are never clipped. Vectorized NumPy high-pass filtering removes mic hum before transcription via Google Speech, local <code>faster-whisper</code>, or Windows Speech.</p>
           </section>
 
           <section id="tts">
-            <h2>Text-to-Speech (TTS)</h2>
-            <p>Choose between Microsoft Edge Neural voices, Google TTS, or offline Windows SAPI5. Adjust speed, pitch, volume, and output device cleanly.</p>
+            <h2>Text-to-Speech (TTS) Pipeline</h2>
+            <p>Extracts <code>[[speak]]...[[/speak]]</code> blocks, strips URLs and Markdown punctuation, and synthesizes speech using Microsoft Edge Neural voices, Google TTS, or offline Windows SAPI5 with anti-clipping gain and 8ms fade-in/out.</p>
           </section>
 
           <section id="hud">
             <h2>Floating Voice HUD (²+F2)</h2>
-            <p>Press <code>²+F2</code> from any application to speak into the discreet floating pill. Double-click the pill anytime to open the main chat window.</p>
+            <p>Press <code>²+F2</code> from any window to dictate silently with a live waveform pill. Double-click the pill anytime to jump directly into the main chat window.</p>
           </section>
 
           <section id="general">
             <h2>General &amp; Permissions</h2>
-            <p>Configure startup launch, base workspace directory (each New Chat creates its own <code>Session_*</code> folder), autonomous CLI execution, and GitHub auto-updates.</p>
+            <p>Manage startup launch, minimized tray behavior, base workspace directory (new chats auto-create <code>Session_*</code> subfolders), autonomous CLI permissions, and GitHub update checks.</p>
           </section>
 
           <section id="appearance">
             <h2>Appearance &amp; Themes</h2>
-            <p>Switch between System, Light, and Dark modes with 20 circular color swatches, Windows 11 Acrylic opacity/blur sliders, 44 languages, and OpenDyslexic font.</p>
+            <p>Choose System, Light, or Dark modes with 20 circular color swatches, Windows 11 Acrylic opacity/blur sliders, 44 languages with script-aware font stacks, and OpenDyslexic support.</p>
           </section>
 
           <section id="shortcuts">
-            <h2>Keyboard Shortcuts</h2>
-            <p>Rebind any shortcut (<code>²+F1</code> Voice, <code>²+F2</code> Mini HUD, <code>²+F3</code> New Chat, <code>²+F5</code> Stop TTS, <code>²+F6</code> Mute) using keyboard keys or mouse buttons.</p>
+            <h2>Shortcuts, History &amp; Logs</h2>
+            <p>Rebind hotkeys with keyboard or mouse buttons, export/delete conversations in the <strong>History</strong> tab or slide-out drawer, and inspect dated logs (<code>YYYY-MM-DD.log</code>, <code>last_logs.log</code>) in the <strong>Logs</strong> tab.</p>
           </section>
 
-          <section id="history-logs">
-            <h2>History &amp; Dated Logs</h2>
-            <p>Browse, export, or delete conversations in the dedicated <strong>History</strong> tab or slide-out drawer. Inspect dated logs (<code>YYYY-MM-DD.log</code>) and <code>last_logs.log</code> in the <strong>Logs</strong> tab.</p>
+          <section id="dev-stack">
+            <h2>Developer Guide — Tech Stack &amp; Architecture</h2>
+            <p>Aizgere is built for modularity and easy extension:</p>
+            <ul>
+              <li><strong>Language &amp; UI:</strong> Python 3.10+, PyQt6 (QSS themes, Windows DWM Acrylic via <code>ctypes</code>), <code>asyncio</code> background worker loop.</li>
+              <li><strong>Audio &amp; DSP:</strong> <code>sounddevice</code>, <code>soundfile</code>, <code>numpy</code>, <code>webrtcvad</code>, <code>edge-tts</code>, <code>gtts</code>, <code>pyttsx3</code>.</li>
+              <li><strong>Core Modules:</strong> <code>.source/app/core/</code> (config, i18n, stt, tts, logger, cli_auth, cli_runner), <code>.source/app/backends/</code> (<code>antigravity.py</code>, <code>claude.py</code>), <code>.source/app/ui/</code> (<code>popup.py</code>, <code>settings.py</code>, <code>widgets.py</code>, <code>theme.py</code>, <code>onboarding.py</code>).</li>
+            </ul>
+          </section>
+
+          <section id="dev-build">
+            <h2>Building &amp; Testing from Source</h2>
+            <pre>cd .source
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest tests -v</pre>
+            <p>To compile Windows executables (App, Single-File Portable EXE, and Setup Installer), run <code>build.bat</code> at the repository root.</p>
           </section>
         </main>
       </div>
@@ -122,14 +157,10 @@
         <a href="https://www.instagram.com/pinou007/" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24"><path d="M7 2C4.24 2 2 4.24 2 7v10c0 2.76 2.24 5 5 5h10c2.76 0 5-2.24 5-5V7c0-2.76-2.24-5-5-5H7zm10 2a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h10zm-5 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm5.5-2.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg></a>
       </div>
       <div class="footer-controls">
-        <div class="ctrl-pill">
+        <button id="theme-btn" class="ctrl-pill" type="button" title="Switch Theme">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/></svg>
-          <select id="theme-select" aria-label="Theme">
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </div>
+          <span id="theme-label">System</span>
+        </button>
         <div class="ctrl-pill">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
           <select id="lang-select" aria-label="Language"></select>
@@ -137,6 +168,7 @@
       </div>
     </div>
   </footer>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

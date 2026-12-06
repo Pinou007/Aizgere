@@ -18,7 +18,7 @@ set "SRC_DIR=%ROOT_DIR%\.source"
 set "VENV_WIN=%SRC_DIR%\.venv"
 set "DIST_WIN=%ROOT_DIR%\dist\windows"
 set "WORK_WIN=%ROOT_DIR%\build\windows"
-set "VER=2.1.0"
+set "VER=2.2.0"
 
 set "TARGET="
 set "NO_PAUSE=0"
@@ -64,7 +64,10 @@ if /i "%TARGET%"=="linux" goto :build_linux
 goto :build_windows
 
 :do_clean
-echo %C_YELLOW%[CLEAN]%C_RST% Removing build/ and dist/ ...
+echo %C_YELLOW%[CLEAN]%C_RST% Stopping running instances and removing build/ and dist/ ...
+taskkill /F /IM Aizgere.exe >nul 2>&1
+taskkill /F /IM Aizgere-Setup-%VER%.exe >nul 2>&1
+ping 127.0.0.1 -n 2 >nul
 if exist "%ROOT_DIR%\build" rmdir /s /q "%ROOT_DIR%\build"
 if exist "%ROOT_DIR%\dist" rmdir /s /q "%ROOT_DIR%\dist"
 echo %C_GREEN%[OK]%C_RST% Clean finished.
@@ -80,6 +83,9 @@ if not exist "%VENV_WIN%\Scripts\python.exe" (
 "%VENV_WIN%\Scripts\pip.exe" install pyinstaller --quiet
 
 echo %C_CYAN%[2/3 WINDOWS]%C_RST% Compiling Aizgere.exe...
+taskkill /F /IM Aizgere.exe >nul 2>&1
+taskkill /F /IM Aizgere-Setup-%VER%.exe >nul 2>&1
+ping 127.0.0.1 -n 2 >nul
 if exist "%DIST_WIN%\Aizgere" rmdir /s /q "%DIST_WIN%\Aizgere"
 if exist "%WORK_WIN%" rmdir /s /q "%WORK_WIN%"
 pushd "%SRC_DIR%"
@@ -92,6 +98,10 @@ echo %C_CYAN%[3/3 WINDOWS]%C_RST% Creating portable & payload ZIP archives...
 if not exist "%ROOT_DIR%\build" mkdir "%ROOT_DIR%\build"
 "%VENV_WIN%\Scripts\python.exe" -c "import zipfile; from pathlib import Path; src=Path(r'%DIST_WIN%\Aizgere'); out=Path(r'%ROOT_DIR%\build\Aizgere_payload.zip'); z=zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=6); [z.write(f,f.relative_to(src)) for f in src.rglob('*') if f.is_file()]; z.close()"
 copy /y "%ROOT_DIR%\build\Aizgere_payload.zip" "%DIST_WIN%\Aizgere-%VER%-win64-portable.zip" >nul
+echo %C_CYAN%[PORTABLE]%C_RST% Building single-file Aizgere-Portable-%VER%.exe...
+pushd "%SRC_DIR%"
+"%VENV_WIN%\Scripts\python.exe" -m PyInstaller --clean --noconfirm --distpath "%DIST_WIN%" --workpath "%ROOT_DIR%\build\portable" portable.spec
+popd
 echo %C_GREEN%[OK]%C_RST% Windows App ready: %DIST_WIN%\Aizgere\Aizgere.exe
 
 if /i "%TARGET%"=="win" goto :done
@@ -120,7 +130,10 @@ if errorlevel 1 (
 )
 wsl bash -lc "cd '/mnt/c/Users/Pinou/.gemini/antigravity/scratch/VoiceAgent' && sed -i 's/\r$//' build_linux.sh && chmod +x build_linux.sh && ./build_linux.sh" 2>nul
 if errorlevel 1 (
-    echo %C_YELLOW%[WARN]%C_RST% WSL Linux build skipped for WSL. Run ./build_linux.sh on Linux.
+    if not exist "%ROOT_DIR%\dist\linux" mkdir "%ROOT_DIR%\dist\linux"
+    copy /y "%ROOT_DIR%\build_linux.sh" "%ROOT_DIR%\dist\linux\build_linux.sh" >nul
+    copy /y "%ROOT_DIR%\install_aizgere_linux.sh" "%ROOT_DIR%\dist\linux\install_aizgere_linux.sh" >nul
+    echo %C_YELLOW%[WARN]%C_RST% WSL unavailable. Copied Linux build/install scripts to %ROOT_DIR%\dist\linux\
 ) else (
     echo %C_GREEN%[OK]%C_RST% Linux binary ready: %ROOT_DIR%\dist\linux\Aizgere\Aizgere
 )

@@ -8,26 +8,33 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="mobile-banner">Desktop application — available for Windows, Linux, and macOS computers.</div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/icon.png" alt="Aizgere" />
+        <span>Aizgere</span>
+      </a>
+      <button id="burger-btn" class="burger-btn" type="button" aria-label="Menu">
+        <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <nav id="main-nav" class="main-nav">
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="index.html#features" data-i18n="nav_features">Features</a>
+        <a href="docs.html" data-i18n="nav_docs">Docs</a>
+        <a href="download.html" class="nav-dl active" data-i18n="nav_dl">Download</a>
+      </nav>
+    </div>
+  </header>
+
   <div class="page-wrap">
     <div class="container">
-      <header>
-        <a class="brand" href="index.html">
-          <img src="assets/icon.png" alt="Aizgere" />
-          <span>Aizgere</span>
-        </a>
-        <nav>
-          <a href="index.html" data-i18n="nav_home">Home</a>
-          <a href="docs.html" data-i18n="nav_docs">Docs</a>
-          <a href="download.html" class="nav-dl active" data-i18n="nav_dl">Download</a>
-        </nav>
-      </header>
-
       <section class="section" style="text-align:center;">
-        <h1 class="section-title" style="font-size:38px;">Download Aizgere v2.2.0</h1>
-        <p class="section-sub" style="margin: 10px auto 28px;">Select your operating system and architecture below.</p>
+        <div class="mobile-banner">Desktop application — Aizgere is available only on Windows, Linux, and macOS computers.</div>
 
-        <img class="shot-wide" style="max-width:780px; margin: 0 auto 36px;" src="assets/preview_chat_dark.png" data-dark-src="assets/preview_chat_dark.png" data-light-src="assets/preview_chat_light.png" alt="Aizgere Preview" />
+        <h1 class="section-title" style="font-size:38px;">Download Aizgere v2.2.0</h1>
+        <p class="section-sub" style="margin: 10px auto 28px;">Select your desktop operating system and preferred architecture.</p>
+
+        <img class="shot-wide" style="max-width:560px; margin: 0 auto 36px;" src="assets/preview_chat_dark.png" data-dark-src="assets/preview_chat_dark.png" data-light-src="assets/preview_chat_light.png" alt="Aizgere Preview" />
 
         <div class="os-tabs">
           <button class="os-btn active" data-os="win" type="button">
@@ -47,18 +54,21 @@
         <div class="os-panel" data-os-panel="win" style="text-align:left;">
           <div class="grid-3">
             <div class="card">
-              <h3>Windows 64-bit (x64) Setup</h3>
-              <p>Recommended guided installer with Repair, Update, and Uninstall manager.</p>
+              <h3>Windows 64-bit Setup (.exe)</h3>
+              <p>Guided installer with Repair, Update, and zero-trace Uninstall manager.</p>
               <div style="margin-top:18px;"><a class="btn btn-primary" href="https://github.com/Pinou007/Aizgere/releases/latest/download/Aizgere-Setup-2.2.0.exe">Download Setup (x64)</a></div>
             </div>
             <div class="card">
-              <h3>Windows 64-bit Portable</h3>
-              <p>Zero-install ZIP archive. Extract and run anywhere with local <code>AizgereData/</code>.</p>
-              <div style="margin-top:18px;"><a class="btn" href="https://github.com/Pinou007/Aizgere/releases/latest/download/Aizgere-2.2.0-win64-portable.zip">Download Portable (x64)</a></div>
+              <h3>Windows Portable (Single EXE / ZIP)</h3>
+              <p>Standalone portable executable or ZIP with self-contained <code>AizgereData/</code>.</p>
+              <div style="margin-top:18px; display:flex; flex-wrap:wrap; gap:8px;">
+                <a class="btn btn-primary" href="https://github.com/Pinou007/Aizgere/releases/latest/download/Aizgere-Portable-2.2.0.exe">Portable (.exe)</a>
+                <a class="btn" href="https://github.com/Pinou007/Aizgere/releases/latest/download/Aizgere-2.2.0-win64-portable.zip">Archive (.zip)</a>
+              </div>
             </div>
             <div class="card">
               <h3>Windows 32-bit (x86) &amp; ARM64</h3>
-              <p>Run from Python 3.10+ on 32-bit or ARM64 Windows devices.</p>
+              <p>Run directly via Python 3.10+ on 32-bit or ARM64 Windows devices.</p>
               <pre>git clone https://github.com/Pinou007/Aizgere.git
 cd Aizgere\.source
 python -m pip install -r requirements.txt
@@ -70,16 +80,16 @@ python main.py --show</pre>
         <div class="os-panel" data-os-panel="linux" style="display:none; text-align:left;">
           <div class="grid-2">
             <div class="card">
-              <h3>Linux x86_64 / ARM64 Installer</h3>
-              <p>Supports Ubuntu, Debian, Fedora, and Arch Linux.</p>
+              <h3>Linux x86_64 &amp; ARM64 Installer</h3>
+              <p>Automated setup for Ubuntu, Debian, Fedora, and Arch Linux.</p>
               <pre>git clone https://github.com/Pinou007/Aizgere.git
 cd Aizgere
-bash .source/install_aizgere_linux.sh</pre>
+bash install_aizgere_linux.sh</pre>
             </div>
             <div class="card">
-              <h3>Build Standalone Binary</h3>
-              <p>Compile an executable bundle for your Linux architecture.</p>
-              <pre>bash .source/build_linux.sh</pre>
+              <h3>Build Linux Binary</h3>
+              <p>Create a local Linux executable bundle from source.</p>
+              <pre>bash build_linux.sh</pre>
             </div>
           </div>
         </div>
@@ -87,16 +97,16 @@ bash .source/install_aizgere_linux.sh</pre>
         <div class="os-panel" data-os-panel="mac" style="display:none; text-align:left;">
           <div class="grid-2">
             <div class="card">
-              <h3>macOS Apple Silicon (ARM64) &amp; Intel (x64)</h3>
-              <p>Install Aizgere cleanly into <code>~/Applications/Aizgere</code>.</p>
+              <h3>macOS Apple Silicon (ARM64) &amp; Intel</h3>
+              <p>Install cleanly into <code>~/Applications/Aizgere</code>.</p>
               <pre>git clone https://github.com/Pinou007/Aizgere.git
 cd Aizgere
 bash .source/install_aizgere_mac.sh</pre>
             </div>
             <div class="card">
-              <h3>All Releases on GitHub</h3>
-              <p>Browse source tarballs, checksums, and release notes.</p>
-              <div style="margin-top:18px;"><a class="btn btn-primary" href="https://github.com/Pinou007/Aizgere/releases/latest" target="_blank" rel="noopener">Open GitHub Releases</a></div>
+              <h3>GitHub Releases</h3>
+              <p>Browse source archives and release notes.</p>
+              <div style="margin-top:18px;"><a class="btn btn-primary" href="https://github.com/Pinou007/Aizgere/releases/latest" target="_blank" rel="noopener">Open Releases</a></div>
             </div>
           </div>
         </div>
@@ -121,14 +131,10 @@ bash .source/install_aizgere_mac.sh</pre>
         <a href="https://www.instagram.com/pinou007/" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24"><path d="M7 2C4.24 2 2 4.24 2 7v10c0 2.76 2.24 5 5 5h10c2.76 0 5-2.24 5-5V7c0-2.76-2.24-5-5-5H7zm10 2a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h10zm-5 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm5.5-2.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg></a>
       </div>
       <div class="footer-controls">
-        <div class="ctrl-pill">
+        <button id="theme-btn" class="ctrl-pill" type="button" title="Switch Theme">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/></svg>
-          <select id="theme-select" aria-label="Theme">
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </div>
+          <span id="theme-label">System</span>
+        </button>
         <div class="ctrl-pill">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
           <select id="lang-select" aria-label="Language"></select>
@@ -136,6 +142,7 @@ bash .source/install_aizgere_mac.sh</pre>
       </div>
     </div>
   </footer>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

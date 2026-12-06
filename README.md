@@ -5,88 +5,67 @@
 <h1 align="center">Aizgere</h1>
 
 <p align="center">
-  <strong>Voice-first, ultra-fast desktop AI assistant for Windows &amp; Linux.</strong><br/>
-  Zero telemetry · 100% local portable storage (<code>AizgereData/</code>) · Real OS execution via Google Antigravity &amp; Anthropic Claude
+  <strong>Voice-first desktop AI assistant for Windows, Linux &amp; macOS.</strong><br/>
+  Zero telemetry · 100% local portable storage (<code>AizgereData/</code>) · Real OS execution via Google Antigravity &amp; Claude Code
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Version-v2.2.0-F97316?style=for-the-badge" alt="Version v2.2.0" />
-  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-18181B?style=for-the-badge" alt="Windows and Linux" />
+  <img src="https://img.shields.io/badge/License-Open%20Source%20(Non--Commercial)-18181B?style=for-the-badge" alt="Non-Commercial Open Source" />
   <img src="https://img.shields.io/badge/Languages-44%20Built--in-18181B?style=for-the-badge" alt="44 Languages" />
-  <img src="https://img.shields.io/badge/Privacy-Zero%20Telemetry%20(GDPR)-10B981?style=for-the-badge" alt="Zero Telemetry GDPR" />
+  <img src="https://img.shields.io/badge/Privacy-GDPR%20Zero%20Telemetry-10B981?style=for-the-badge" alt="GDPR Zero Telemetry" />
 </p>
 
 <p align="center">
   <a href="https://github.com/Pinou007/Aizgere/releases/latest">
-    <img src="https://img.shields.io/badge/%E2%AC%87%20Download%20Aizgere%20v2.2.0-Windows%20Setup%20%26%20Portable-F97316?style=for-the-badge" alt="Download Aizgere v2.2.0" />
+    <img src="https://img.shields.io/badge/%E2%AC%87%20Download%20Aizgere%20v2.2.0-Setup%20%7C%20Portable%20%7C%20Linux%20%7C%20macOS-F97316?style=for-the-badge" alt="Download Aizgere v2.2.0" />
   </a>
 </p>
 
 ---
 
-## Preview
+## English
+
+### Preview
 
 <p align="center">
-  <img src=".documentation/images/preview_chat_dark.png" width="820" alt="Aizgere Transparent Acrylic Chat" />
+  <img src="docs/assets/preview_chat_dark.png" width="800" alt="Aizgere Transparent Chat" />
 </p>
 
-<p align="center">
-  <img src=".documentation/images/preview_appearance_hud.png" width="820" alt="Aizgere Settings, Themes & Floating HUD" />
-</p>
+### Key Features
+- **Crisp Voice Capture + Pre-Roll VAD:** 0.42s pre-speech ring buffer + vectorized noise reduction + hangover hysteresis across Google Speech, local `faster-whisper`, and Windows SAPI.
+- **Real OS Control:** Runs commands, opens applications/URLs, and manages per-conversation `Session_*` folders via **Google Antigravity CLI (`agy`)** and **Claude Code (`claude`)**.
+- **Headless Floating HUD (`²+F2`):** Speak from anywhere with a floating waveform pill; double-click it to open the full chat window.
+- **20 Themes, Windows Acrylic & 44 Languages:** System / Light / Dark modes, OpenDyslexic support, and zero-telemetry local storage (`AizgereData/`).
+
+<details>
+<summary><b>Show more (Download, Build &amp; Architecture)</b></summary>
+
+- **Windows Setup:** Download `Aizgere-Setup-2.2.0.exe` (includes 3-card Repair / Update / Uninstall manager).
+- **Windows Portable:** Download `Aizgere-Portable-2.2.0.exe` (single file) or `Aizgere-2.2.0-win64-portable.zip`.
+- **Linux:** `bash install_aizgere_linux.sh` | **macOS:** `bash .source/install_aizgere_mac.sh`.
+- **Tests:** `.\.source\.venv\Scripts\python.exe -m pytest .source\tests -v`
+- **Build All:** Run `build.bat` at the repository root.
+
+</details>
 
 ---
 
-## Why Choose Aizgere?
+## Français
 
-| | Feature | What You Get |
-|---|---|---|
-| 🎙️ | **Crystal-Clear Voice + Pre-Roll VAD** | `0.42s` pre-speech ring buffer + hangover hysteresis + vectorized noise reduction so no word is ever clipped. Supports Google Speech, local `faster-whisper`, and Windows SAPI. |
-| ⚡ | **Real Autonomous OS Control** | Executes real PowerShell/Bash commands, launches desktop apps, edits files, and browses via **Google Antigravity CLI (`agy`)** and **Anthropic Claude Code (`claude`)** with full autonomous permissions. |
-| 🫧 | **Headless Floating Voice Pill (`²+F2`)** | Speak from anywhere without opening the main window — live waveform, quick AI reply, auto-dismiss, and **double-click** to jump straight into the full chat window. |
-| 🔊 | **Natural Neural & Offline TTS** | Microsoft Edge Neural voices, Google TTS, and offline Windows SAPI5 with smart Markdown/URL sanitization and smooth fade-in/out audio playback. |
-| 🟢 | **Live Quota Ring & Session Folders** | Compact 5-hour progress ring (with 7-day / 5-hour hover tooltip) + automatic per-conversation `Session_YYYY-MM-DD_HH-MM-SS` workspace folders. |
-| 📎 | **Universal `+` Attach, Drag & Drop & `Ctrl+V`** | Drop or paste files, documents, clipboard images, or text directly into the chat bar. |
-| 🎨 | **20 Circular Themes + Windows Acrylic** | System / Light / Dark modes, 20 color swatches, true native Windows 11 Acrylic & blur sliders, 44 languages, and reliable **OpenDyslexic** toggle. |
-| 🛡️ | **100% Portable & GDPR-Ready** | Self-healing `AizgereData/` folder (config, logs, sessions). Zero telemetry, zero tracking, zero ads. |
+### Fonctionnalités principales
+- **Capture vocale précise + VAD pré-parole :** Buffer pré-parole de 0,42 s, réduction de bruit vectorisée et hystérésis pour Google Speech, `faster-whisper` local et Windows SAPI.
+- **Contrôle réel du PC :** Exécute vos commandes, ouvre logiciels et sites web, et crée un dossier `Session_*` par conversation via **Google Antigravity CLI (`agy`)** et **Claude Code (`claude`)**.
+- **Pilule vocale flottante (`²+F2`) :** Dictez depuis n'importe où ; double-cliquez sur la pilule pour ouvrir la fenêtre complète.
+- **20 Thèmes, Acrylique Windows & 44 Langues :** Modes Système / Clair / Sombre, police OpenDyslexic et stockage 100 % local (`AizgereData/`).
 
----
+<details>
+<summary><b>Afficher plus (Téléchargement, Compilation &amp; Licence)</b></summary>
 
-## Download & Install
+- **Installateur Windows :** `Aizgere-Setup-2.2.0.exe` (avec assistant Réparer / Mettre à jour / Désinstaller en 3 cartes).
+- **Version Portable :** `Aizgere-Portable-2.2.0.exe` (exécutable unique) ou `Aizgere-2.2.0-win64-portable.zip`.
+- **Linux :** `bash install_aizgere_linux.sh` | **macOS :** `bash .source/install_aizgere_mac.sh`.
+- **Licence Open Source (Non Commerciale) :** Gratuite pour tout usage personnel/éducatif avec mention de **Pinou007** (`Aizgere`). Toute utilisation commerciale requiert une autorisation écrite à `contact@pinou007.fr`.
+- **Conditions &amp; RGPD :** [CONDITIONS_UTILISATION_RGPD.md](.documentation/CONDITIONS_UTILISATION_RGPD.md)
 
-### Windows
-1. Click **[Download Aizgere v2.2.0](https://github.com/Pinou007/Aizgere/releases/latest)** and run **`Aizgere-Setup-2.2.0.exe`** (or extract **`Aizgere-2.2.0-win64-portable.zip`**).
-2. Complete the 4-step wizard (Language, Install Path &amp; Startup, Multilingual Markdown Terms &amp; GDPR, Install).
-3. Need to repair, update, reinstall CLI tools, or uninstall? Run `Aizgere-Uninstall.exe` or open Windows *Programs &amp; Features*.
-
-<a id="linux"></a>
-### Linux
-
-```bash
-git clone https://github.com/Pinou007/Aizgere.git
-cd Aizgere
-bash .source/install_aizgere_linux.sh
-```
-
----
-
-## Run from Source &amp; Tests
-
-```powershell
-cd .source
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe main.py --show
-```
-
-Run the test suite:
-
-```powershell
-.\.source\.venv\Scripts\python.exe -m pytest .source\tests -v
-```
-
----
-
-## License &amp; Privacy (GDPR)
-
-- **Open Source (Non-Commercial):** Free to use, study, modify, and share non-commercially with attribution to **Pinou007** (`Aizgere`). Commercial use requires prior written permission (`contact@pinou007.fr`).
-- **Zero Telemetry:** All data stays locally in `AizgereData/`. Full legal &amp; GDPR terms: [CONDITIONS_UTILISATION_RGPD.md](.documentation/CONDITIONS_UTILISATION_RGPD.md).
+</details>
